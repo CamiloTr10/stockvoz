@@ -1,0 +1,40 @@
+# Publicación en Render (https://render.com) con el plan gratuito: un clic en "New → Blueprint",
+# elegir este repositorio y pegar la clave de Groq cuando la pida. El paso a paso está en el README.
+# Limitaciones del plan gratuito: el servicio se duerme tras unos minutos sin visitas (el primer
+# ingreso tarda cerca de un minuto en despertarlo) y la base gratuita vence a los 30 días.
+databases:
+  - name: stockvoz-db
+    plan: free
+    databaseName: stockvoz
+    user: stockvoz
+
+services:
+  - type: web
+    name: stockvoz
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/salud
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: stockvoz-db
+          property: connectionString
+      # Las cuentas demo tienen la clave publicada en el README: en internet, apagadas.
+      - key: STOCKVOZ_DEMO
+        value: "0"
+      # En su lugar, "Probar sin registrarse": una tienda de ejemplo por visitante, sin claves compartidas.
+      - key: STOCKVOZ_PRUEBA
+        value: "1"
+      - key: STOCKVOZ_COOKIE_SEGURA
+        value: "1"
+      # Render pone su propio proxy delante de la app.
+      - key: STOCKVOZ_PROXIES_CONFIABLES
+        value: "1"
+      # En la nube la IA va directo a Groq, sin n8n: misma precisión y una pieza menos que desplegar.
+      - key: STOCKVOZ_IA
+        value: directo
+      - key: STOCKVOZ_VOZ
+        value: "1"
+      # La clave de Groq no va en el repositorio: Render la pide al crear el Blueprint.
+      - key: IA_CLAVE
+        sync: false

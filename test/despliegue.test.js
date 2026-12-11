@@ -56,3 +56,11 @@ test('la imagen de Docker deja por fuera el .env y trae todo lo que el servidor 
     assert.match(dockerfile, new RegExp('^COPY ' + cosa.replace('.', '\.') + ' ', 'm'), 'falta copiar ' + cosa);
   });
 });
+
+test('render.yaml publica sin cuentas demo y sin claves escritas en el repositorio', function () {
+  const yaml = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'render.yaml'), 'utf8');
+  assert.match(yaml, /key: STOCKVOZ_DEMO\s+value: "0"/, 'en internet las cuentas demo van apagadas');
+  assert.match(yaml, /key: STOCKVOZ_COOKIE_SEGURA\s+value: "1"/);
+  assert.match(yaml, /key: IA_CLAVE\s+sync: false/, 'la clave de Groq la pide Render, no va en el archivo');
+  assert.doesNotMatch(yaml, /gsk_/, 'nunca una clave de Groq en el repositorio');
+});

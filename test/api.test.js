@@ -32,7 +32,7 @@ test.before(async function () {
     req.on('end', function () { recibidasIA.push(Buffer.concat(partes).toString('utf8')); manejadorIA(req, res); });
   });
   const urlIA = await new Promise(function (r) { n8n.listen(0, '127.0.0.1', function () { r('http://127.0.0.1:' + n8n.address().port + '/webhook'); }); });
-  servidor = await crearApp({ urlDb: url, demo: true, ia: { url: urlIA, secreto: 'secreto-de-prueba', timeoutMs: 1000, limiteDiario: 1000 }, avisarIA: function () {} });
+  servidor = await crearApp({ urlDb: url, demo: true, prueba: true, ia: { url: urlIA, secreto: 'secreto-de-prueba', timeoutMs: 1000, limiteDiario: 1000 }, avisarIA: function () {} });
   await new Promise(function (r) { servidor.listen(0, '127.0.0.1', function () { base = 'http://127.0.0.1:' + servidor.address().port; r(); }); });
 });
 test.after(function () { servidor.close(); n8n.close(); n8n.closeAllConnections(); });
@@ -216,11 +216,29 @@ test('panel y reportes devuelven cifras coherentes', async function () {
   const panel = (await s.api('GET', '/api/panel')).datos;
   assert.strictEqual(panel.ventas7.length, 7);
   assert.strictEqual(panel.ventasHoy, panel.ventas7[6].total);
+  assert.strictEqual(panel.ventasAyer, panel.ventas7[5].total);
+  const productos = (await s.api('GET', '/api/productos')).datos;
+  assert.strictEqual(panel.valorInventario, productos.reduce(function (t, p) { return t + p.stock * p.precio; }, 0));
   assert.ok(panel.alertas.length >= 2, 'la demo deja productos en alerta');
   const rep = (await s.api('GET', '/api/reportes?dias=7')).datos;
   const suma = panel.ventas7.reduce(function (a, d) { return a + d.total; }, 0);
   assert.strictEqual(rep.vendido.valor, suma);
   assert.ok(rep.topVendidos.length > 0 && rep.topMermas.length > 0);
+});
+
+test('probar sin registrarse: cada visitante recibe su propia tienda con ventas de hoy', async function () {
+  const a = cliente();
+  const r = await a('POST', '/api/prueba', {});
+  assert.strictEqual(r.estado, 201, JSON.stringify(r.datos));
+  assert.strictEqual(r.datos.rol, 'dueno');
+  assert.strictEqual(r.datos.negocios.length, 1, 'solo ve su tienda, no la de nadie más');
+  const panel = (await a('GET', '/api/panel')).datos;
+  assert.ok(panel.ventasHoy > 0 && panel.ventasAyer > 0, 'el panel no debe arrancar en cero');
+  const b = cliente();
+  await b('POST', '/api/prueba', {});
+  const idA = r.datos.negocio.id;
+  assert.notStrictEqual((await b('GET', '/api/sesion')).datos.negocio.id, idA, 'dos visitantes no comparten tienda');
+  assert.strictEqual((await cliente()('GET', '/api/config')).datos.prueba, true);
 });
 
 test('cerrar sesión invalida la cookie', async function () {

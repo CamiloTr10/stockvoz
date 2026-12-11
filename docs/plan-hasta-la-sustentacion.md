@@ -119,8 +119,9 @@ no puede dejar de funcionar porque se cayó un proveedor.
 
 ## Lo que decidimos no hacer
 
-- **Publicar en internet con HTTPS.** Aplazado por decisión del dueño del proyecto. Mientras tanto
-  el demo es local, y la voz funciona en Chrome porque `localhost` cuenta como sitio seguro.
+- ~~**Publicar en internet con HTTPS.**~~ Retomado el 11 de diciembre: `render.yaml` publica en
+  Render gratis, con «Probar sin registrarse» para que cualquiera la use, y `iniciar-stockvoz.cmd`
+  queda como plan B local.
 - **Probar la app instalada en un celular.** Aplazado. Depende de lo anterior.
 - **Comparar con DeepSeek.** Groq cumple y DeepSeek exige prepagar. No se justifica salvo que Groq
   se quede corto.

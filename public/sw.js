@@ -4,7 +4,7 @@
    porque mostrar un stock viejo sería peor que no mostrar nada. */
 
 // Al cambiar la interfaz, subir el número: así se borra la copia anterior.
-const CACHE = 'stockvoz-v1';
+const CACHE = 'stockvoz-v2';
 const BASICOS = ['./', 'index.html', 'app.css', 'app.js', 'logo.svg',
   'manifest.webmanifest', 'icono-192.png', 'icono-512.png', 'icono-512-maskable.png'];
 

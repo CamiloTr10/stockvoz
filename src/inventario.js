@@ -213,6 +213,9 @@ async function panel(db, negocioId, ahora) {
     hoy: hoy,
     productosActivos: productos.length,
     ventasHoy: ventas7[6].total,
+    ventasAyer: ventas7[5].total,
+    // Lo que vale la mercancía en la estantería, a precio de venta.
+    valorInventario: productos.reduce(function (s, p) { return s + p.stock * p.precio; }, 0),
     alertas: productos.filter(function (p) { return p.estado !== 'ok'; }),
     ventas7: ventas7,
     recientes: await listarMovimientos(db, negocioId, { limite: 8 })

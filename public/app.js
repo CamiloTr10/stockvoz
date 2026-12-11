@@ -197,6 +197,12 @@
           '<p class="nota"><a href="#/restablecer">¿Olvidaste tu contraseña?</a></p>' +
           '<p class="nota">¿Tu negocio aún no tiene cuenta? <a href="#/registro">Crear una cuenta</a></p>' +
         '</form>' +
+        (estado.config.prueba
+          ? '<aside class="tarjeta probar" aria-labelledby="probar-titulo"><h2 id="probar-titulo">¿Solo quieres verla funcionar?</h2>' +
+            '<p>Te armamos una tienda de ejemplo con productos y una semana de ventas. Sin correo ni contraseña.</p>' +
+            '<button type="button" class="btn btn--grande btn--cobalto" id="probar"><i class="material-icons" aria-hidden="true">play_arrow</i>Probar sin registrarse</button>' +
+            '<div id="error-probar"></div></aside>'
+          : '') +
         (estado.config.demo
           ? '<aside class="tarjeta demo" aria-labelledby="demo-titulo"><h2 id="demo-titulo">Cuentas de demostración</h2>' +
             '<p><b>demo@stockvoz.test</b>: dueña de dos negocios.<br><b>encargado@stockvoz.test</b>: encargado de la tienda.<br>Contraseña de ambas: <b>demo12345</b></p>' +
@@ -205,6 +211,21 @@
       '</section>', 'Ingresar');
 
     var form = document.getElementById('form-ingreso');
+    var probar = document.getElementById('probar');
+    if (probar) {
+      probar.addEventListener('click', function () {
+        probar.disabled = true;
+        probar.lastChild.textContent = 'Preparando tu tienda…';
+        api('POST', '/api/prueba', {}).then(function (sesion) {
+          avisar('Listo: esta es tu tienda de prueba. Prueba registrar algo hablando.');
+          entrar(sesion);
+        }).catch(function (e) {
+          errorEn(document.getElementById('error-probar'), e.message);
+          probar.disabled = false;
+          probar.lastChild.textContent = 'Probar sin registrarse';
+        });
+      });
+    }
     var usarDemo = document.getElementById('usar-demo');
     if (usarDemo) {
       usarDemo.addEventListener('click', function () {
@@ -502,9 +523,9 @@
         '<a class="btn btn--grande" href="#/registrar"><i class="material-icons" aria-hidden="true">mic</i>Registrar movimiento</a></div>' +
 
         '<div class="kpis">' +
-          '<div class="kpi kpi--sol"><span>Ventas de hoy</span><b>' + esc(pesos.format(p.ventasHoy)) + '</b></div>' +
-          '<div class="kpi"><span>Productos activos</span><b>' + p.productosActivos + '</b></div>' +
-          '<div class="kpi' + (p.alertas.length ? ' kpi--alerta' : '') + '"><span>Alertas de stock</span><b>' + p.alertas.length + '</b></div>' +
+          '<div class="kpi kpi--sol"><span><i class="material-icons" aria-hidden="true">payments</i>Ventas de hoy</span><b data-contar="' + p.ventasHoy + '" data-pesos>' + esc(pesos.format(p.ventasHoy)) + '</b>' + comparacion(p.ventasHoy, p.ventasAyer) + '</div>' +
+          '<div class="kpi"><span><i class="material-icons" aria-hidden="true">inventory_2</i>Valor del inventario</span><b data-contar="' + p.valorInventario + '" data-pesos>' + esc(pesos.format(p.valorInventario)) + '</b><small>' + p.productosActivos + ' productos activos</small></div>' +
+          '<div class="kpi' + (p.alertas.length ? ' kpi--alerta' : '') + '"><span><i class="material-icons" aria-hidden="true">warning_amber</i>Alertas de stock</span><b data-contar="' + p.alertas.length + '">' + p.alertas.length + '</b><small>' + (p.alertas.length ? 'por debajo del mínimo' : 'todo en orden') + '</small></div>' +
         '</div>' +
 
         '<div class="rejilla">' +
@@ -519,7 +540,11 @@
           '<section class="tarjeta" aria-labelledby="t-alertas"><h2 id="t-alertas">Stock bajo</h2>' +
             (p.alertas.length
               ? '<ul class="lista" role="list">' + p.alertas.map(function (a) {
-                  return '<li><span>' + esc(a.nombre) + '</span><span>' + a.stock + ' uds ' + badgeEstado(a.estado) + '</span></li>';
+                  // Reponer lleva a Registrar con la frase escrita: el tendero solo la confirma.
+                  var sugerida = Math.max(a.stockMinimo * 2 - a.stock, 1);
+                  return '<li><span><b>' + esc(a.nombre) + '</b><br><small>' + a.stock + ' uds · mínimo ' + a.stockMinimo + '</small></span>' +
+                    '<span class="alerta-acciones">' + badgeEstado(a.estado) +
+                    '<a class="chip chip--chico" href="#/registrar?texto=' + encodeURIComponent('Entraron ' + sugerida + ' ' + a.nombre.toLowerCase()) + '">Reponer<span class="visually-hidden"> ' + esc(a.nombre) + '</span></a></span></li>';
                 }).join('') + '</ul>'
               : '<p class="vacio">Todo en orden: ningún producto está por debajo de su mínimo.</p>') +
           '</section>' +
@@ -529,7 +554,35 @@
           tablaMovimientos(p.recientes, true) +
           '<p><a href="#/movimientos">Ver todo el historial</a></p></section>',
         'Inicio');
+      contarHacia(vista);
     }).catch(function (e) { render('<h1>Inicio</h1><p class="error">' + esc(e.message) + '</p>', 'Inicio'); });
+  }
+
+  // "+12 % frente a ayer": la cifra de hoy sola no dice si el día va bien o mal.
+  function comparacion(hoy, ayer) {
+    if (!ayer) { return '<small>' + (hoy ? 'ayer no hubo ventas' : 'aún sin ventas hoy') + '</small>'; }
+    var cambio = Math.round(((hoy - ayer) / ayer) * 100);
+    var clase = cambio > 0 ? 'sube' : (cambio < 0 ? 'baja' : 'igual');
+    var icono = cambio > 0 ? 'trending_up' : (cambio < 0 ? 'trending_down' : 'trending_flat');
+    return '<small class="tendencia tendencia--' + clase + '"><i class="material-icons" aria-hidden="true">' + icono + '</i>' +
+      (cambio > 0 ? '+' : '') + cambio + ' % frente a ayer (' + esc(pesos.format(ayer)) + ')</small>';
+  }
+
+  // Las cifras del panel suben desde cero al abrirlo. Sin animación si el sistema la pide reducida.
+  function contarHacia(contenedor) {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { return; }
+    contenedor.querySelectorAll('[data-contar]').forEach(function (el) {
+      var fin = Number(el.getAttribute('data-contar')) || 0;
+      var enPesos = el.hasAttribute('data-pesos');
+      var inicio = performance.now();
+      var DURACION = 700;
+      (function paso(t) {
+        var avance = Math.min((t - inicio) / DURACION, 1);
+        var valor = Math.round(fin * (1 - Math.pow(1 - avance, 3)));
+        el.textContent = enPesos ? pesos.format(valor) : String(valor);
+        if (avance < 1) { requestAnimationFrame(paso); }
+      })(inicio);
+    });
   }
 
   // El dueño puede anular cualquier movimiento; el encargado, solo los suyos de hoy.
@@ -576,7 +629,10 @@
       '<section class="tarjeta captura" aria-label="Captura de la instrucción">' +
         (motor
           ? '<button type="button" class="mic" id="mic" aria-pressed="false" aria-describedby="mic-ayuda">' +
-              '<i class="material-icons" aria-hidden="true">mic</i><span id="mic-texto">Toca y habla</span></button>' +
+              '<i class="material-icons" aria-hidden="true">mic</i>' +
+              '<span class="ondas" id="ondas" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>' +
+              '<span id="mic-texto">Toca y habla</span></button>' +
+              '<p class="mic-tiempo" id="mic-tiempo" aria-hidden="true"></p>' +
             '<p class="nota" id="mic-ayuda">Di lo que pasó en tu tienda. Toca otra vez para terminar.</p>'
           : '<p class="nota" id="mic-ayuda">Este navegador no permite dictar. Escribe la instrucción.</p>') +
         '<form id="form-texto" class="fila-instruccion" novalidate>' +
@@ -596,6 +652,9 @@
       interpretar(entrada.value, 'texto');
     });
     prepararDictado(motor, entrada, function (texto) { interpretar(texto, 'voz'); });
+    // Desde "Reponer" del panel llega la frase escrita; se deja lista para revisar, no se envía sola.
+    var precargada = parametro('texto');
+    if (precargada) { entrada.value = precargada.slice(0, 300); entrada.focus(); }
 
     // Los ejemplos se arman con los productos del propio negocio. Unos ejemplos de gaseosas a
     // quien solo vende papelería no enseñan nada, y al tocarlos la app contesta que no encuentra
@@ -694,6 +753,7 @@
       if (corte) { clearTimeout(corte); corte = null; }
       if (grabadora && grabadora.state !== 'inactive') { grabadora.stop(); }
     }
+    var medidor = null;
 
     mic.addEventListener('click', function () {
       if (grabadora && grabadora.state === 'recording') { detener(); return; }
@@ -705,6 +765,7 @@
           // Soltar el micrófono apaga el indicador del navegador: el tendero tiene que ver
           // que ya no se le está grabando.
           pista.getTracks().forEach(function (t) { t.stop(); });
+          if (medidor) { medidor.parar(); medidor = null; }
           fijar(false, 'Transcribiendo…', true);
           transcribir(new Blob(trozos, { type: formato }), formato)
             .then(function (texto) {
@@ -720,11 +781,56 @@
         };
         grabadora.start();
         fijar(true, 'Escuchando… toca para terminar');
+        medidor = medirVoz(pista, MAX_SEGUNDOS);
         corte = setTimeout(detener, MAX_SEGUNDOS * 1000);
       }).catch(function () {
         avisar('Permite el uso del micrófono en el navegador para dictar.', true);
       });
     });
+  }
+
+  // Mientras graba, las barras siguen el volumen real y corre el tiempo: el tendero ve que la
+  // app sí lo está oyendo. Si el navegador no deja analizar el audio, quedan las barras animadas.
+  function medirVoz(pista, maxSegundos) {
+    var ondas = document.getElementById('ondas');
+    var tiempo = document.getElementById('mic-tiempo');
+    var barras = ondas ? Array.prototype.slice.call(ondas.children) : [];
+    var inicio = Date.now();
+    var activo = true;
+    var contexto = null;
+    var analizador = null;
+    var datos = null;
+    try {
+      contexto = new (window.AudioContext || window.webkitAudioContext)();
+      analizador = contexto.createAnalyser();
+      analizador.fftSize = 64;
+      contexto.createMediaStreamSource(pista).connect(analizador);
+      datos = new Uint8Array(analizador.frequencyBinCount);
+      if (ondas) { ondas.classList.add('en-vivo'); }
+    } catch (e) { analizador = null; }
+
+    function cuadro() {
+      if (!activo) { return; }
+      var seg = Math.floor((Date.now() - inicio) / 1000);
+      if (tiempo) { tiempo.textContent = '0:' + String(seg).padStart(2, '0') + ' de ' + maxSegundos + ' s'; }
+      if (analizador) {
+        analizador.getByteFrequencyData(datos);
+        barras.forEach(function (b, i) {
+          var v = datos[2 + i * 2] / 255;
+          b.style.transform = 'scaleY(' + (0.2 + v * 0.8).toFixed(2) + ')';
+        });
+      }
+      requestAnimationFrame(cuadro);
+    }
+    requestAnimationFrame(cuadro);
+    return {
+      parar: function () {
+        activo = false;
+        if (tiempo) { tiempo.textContent = ''; }
+        if (ondas) { ondas.classList.remove('en-vivo'); barras.forEach(function (b) { b.style.transform = ''; }); }
+        if (contexto) { contexto.close().catch(function () {}); }
+      }
+    };
   }
 
   // El audio viaja en base64 dentro del JSON, no como binario, para que esta llamada conserve
@@ -865,6 +971,12 @@
     var consultas = operaciones.filter(function (o) { return o.tipo === 'consulta'; });
     var movimientos = operaciones.filter(function (o) { return o.tipo !== 'consulta'; });
     var html = consultas.map(tarjetaConsulta).join('');
+    // Quién interpretó la frase. Si fue el respaldo, se dice sin alarmar: la app sigue funcionando.
+    var fuente = r.fuente === 'ia'
+      ? '<span class="fuente fuente--ia"><i class="material-icons" aria-hidden="true">auto_awesome</i>Interpretado con IA</span>'
+      : (r.fuente ? '<span class="fuente"><i class="material-icons" aria-hidden="true">rule</i>Interpretado por reglas' +
+        (r.motivoRespaldo ? ' · la IA no estuvo disponible' : '') + '</span>' : '');
+    if (consultas.length) { html = fuente + html; }
 
     // Solo consultas: no hay nada que confirmar.
     if (!movimientos.length && consultas.length) { zona.innerHTML = html; return; }
@@ -877,7 +989,7 @@
     zona.innerHTML = html +
       '<form class="tarjeta propuesta" id="form-confirmar" novalidate>' +
         (total > 1 ? '<h2>Entendí ' + total + ' operaciones</h2><p>Revísalas y confirma. Puedes corregir o quitar cualquiera antes de guardar.</p>' : '') +
-        (r.texto ? '<p class="frase">«' + esc(r.texto) + '»</p>' : '') +
+        (r.texto ? '<p class="frase">«' + esc(r.texto) + '»</p>' : '') + (consultas.length ? '' : fuente) +
         movimientos.map(function (o, i) { return filaOperacion(o, i, total, productos, esDueno); }).join('') +
         '<div id="error-confirmar"></div>' +
         '<div class="acciones"><button class="btn btn--grande" type="submit">' +
@@ -1022,7 +1134,10 @@
       '<section class="tarjeta captura" aria-label="Captura de la frase">' +
         (motor
           ? '<button type="button" class="mic" id="mic" aria-pressed="false" aria-describedby="mic-ayuda">' +
-              '<i class="material-icons" aria-hidden="true">mic</i><span id="mic-texto">Toca y habla</span></button>' +
+              '<i class="material-icons" aria-hidden="true">mic</i>' +
+              '<span class="ondas" id="ondas" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>' +
+              '<span id="mic-texto">Toca y habla</span></button>' +
+              '<p class="mic-tiempo" id="mic-tiempo" aria-hidden="true"></p>' +
             '<p class="nota" id="mic-ayuda">Deja que el tendero hable como hablaría en su tienda. Toca otra vez para terminar.</p>'
           : '<p class="nota" id="mic-ayuda">Este navegador no permite grabar. Escribe la frase tal como la dijo.</p>') +
         '<form id="form-texto" class="fila-instruccion" novalidate>' +

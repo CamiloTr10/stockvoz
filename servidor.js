@@ -11,7 +11,7 @@ const auth = require('./src/auth');
 const inv = require('./src/inventario');
 const { crearIA, configDesdeEntorno } = require('./src/ia');
 const { crearVoz, configDesdeEntorno: configVozDesdeEntorno, MAX_AUDIO } = require('./src/voz');
-const { sembrarSiVacia } = require('./src/demo');
+const { sembrarSiVacia, crearNegocioPrueba } = require('./src/demo');
 const { ErrorApi } = require('./src/errores');
 
 const VERSION = require('./package.json').version;
@@ -97,10 +97,30 @@ async function crearApp(opciones) {
   const voz = crearVoz(opciones.voz, { fetch: opciones.fetchVoz });
   const proxies = Number(opciones.proxies) || 0;
   const segura = Boolean(opciones.cookieSegura);
+  const prueba = Boolean(opciones.prueba);
+  // Tiendas de prueba por IP y por hora. Generoso a propósito: en un salón de clase todos
+  // salen a internet por la misma IP.
+  const pruebasPorIp = new Map();
+  const MAX_PRUEBAS_HORA = 40;
 
   // Rutas: [método, patrón, requiere ('nada' | 'sesion' | 'negocio' | 'dueno'), manejador]
   const RUTAS = [
-    ['GET', /^\/api\/config$/, 'nada', function () { return { demo: demo, voz: voz.activa }; }],
+    ['GET', /^\/api\/config$/, 'nada', function () { return { demo: demo, voz: voz.activa, prueba: prueba }; }],
+    // Probar sin registrarse: crea una tienda con datos de ejemplo y deja la sesión iniciada.
+    ['POST', /^\/api\/prueba$/, 'nada', async function (c) {
+      if (!prueba) { throw new ErrorApi(404, 'Ruta no encontrada.'); }
+      const hora = Math.floor(Date.now() / 3600000);
+      const r = pruebasPorIp.get(c.ip);
+      const n = r && r.hora === hora ? r.n : 0;
+      if (n >= MAX_PRUEBAS_HORA) { throw new ErrorApi(429, 'Se crearon muchas tiendas de prueba desde esta red. Inténtalo en una hora.'); }
+      if (pruebasPorIp.size > 10000) { pruebasPorIp.clear(); }
+      pruebasPorIp.set(c.ip, { hora: hora, n: n + 1 });
+      const t = await crearNegocioPrueba(base, ahora());
+      const token = await auth.crearSesion(base, t.usuarioId, t.negocioId);
+      c.cookie = cookieSesion(token, segura);
+      c.estado = 201;
+      return estadoSesion(await auth.leerSesion(base, token));
+    }],
     // Lo consultan App Runner y los balanceadores de Amazon. Toca la base a propósito: una app
     // que responde pero no puede leer el inventario no está sana, y seguirían mandándole gente.
     ['GET', /^\/api\/salud$/, 'nada', async function () {
@@ -300,7 +320,7 @@ if (require.main === module) {
     configIA = configDesdeEntorno(process.env);
     configVoz = configVozDesdeEntorno(process.env);
   } catch (e) { console.error('No se pudo iniciar StockVoz: ' + e.message); process.exit(1); }
-  crearApp({ urlDb: process.env.DATABASE_URL, demo: demo, cookieSegura: cookieSegura, ia: configIA, voz: configVoz, proxies: process.env.STOCKVOZ_PROXIES_CONFIABLES })
+  crearApp({ urlDb: process.env.DATABASE_URL, demo: demo, prueba: process.env.STOCKVOZ_PRUEBA === '1', cookieSegura: cookieSegura, ia: configIA, voz: configVoz, proxies: process.env.STOCKVOZ_PROXIES_CONFIABLES })
     .then(function (servidor) {
       // Al desplegar, Amazon manda SIGTERM y espera. Sin esto se cortan peticiones a medias y
       // la conexión a la base queda colgada; servidor.close() también cierra el pool.

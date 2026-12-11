@@ -7,6 +7,31 @@ Este prototipo implementa las 10 pantallas de los wireframes (web y app) más lo
 estaban dibujados: instrucción no entendida, producto ambiguo, producto inexistente, falta de
 cantidad, stock insuficiente, alta de productos, historial de movimientos y registro de negocios.
 
+## Probarla sin instalar nada
+
+- **En internet (Render):** ver «Publicar en Render» abajo. En la pantalla de ingreso, **«Probar sin
+  registrarse»** le arma a cada visitante su propia tienda de ejemplo, con productos y una semana de
+  ventas hasta hoy. No hay contraseñas compartidas: la cuenta tiene una clave al azar que nadie conoce.
+- **En este computador, con un doble clic:** `iniciar-stockvoz.cmd` (o el acceso directo «StockVoz
+  (local)» del escritorio) enciende Docker y n8n, arranca el servidor y abre el navegador. Es el plan B
+  de la sustentación si falla internet.
+- **Como app:** abierta con HTTPS (Render) o en `localhost`, Chrome y Edge ofrecen **Instalar
+  StockVoz** en la barra de direcciones. Queda con su ícono en el escritorio y en el menú de inicio, y
+  en el celular, en la pantalla de inicio.
+
+### Publicar en Render
+
+`render.yaml` describe todo: el servidor (con el `Dockerfile`) y una base PostgreSQL gratuita.
+
+1. Entra a <https://render.com> con tu cuenta de GitHub.
+2. **New → Blueprint**, elige el repositorio `stockvoz` y confirma.
+3. Cuando pida `IA_CLAVE`, pega la clave de Groq (la misma del `.env`; nunca va en el repositorio).
+4. Espera a que termine el despliegue (unos minutos) y abre la dirección `https://….onrender.com`.
+
+En la nube la IA va en modo `directo` (StockVoz → Groq), sin n8n: misma precisión y una pieza menos.
+El plan gratuito **se duerme tras unos minutos sin visitas**: el primer ingreso tarda cerca de un
+minuto. Abre el enlace un rato antes de presentar. La base gratuita vence a los 30 días.
+
 ## Cómo correrlo
 
 Requisitos: **Node.js 22.13 o superior** y **PostgreSQL 17**. La única dependencia es el driver `pg`.
@@ -58,6 +83,7 @@ El servidor lee `.env` al arrancar; si una variable ya existe en el sistema, esa
 | `DATABASE_URL` | — (obligatoria) | `postgres://usuario:clave@host:5432/stockvoz` |
 | `DATABASE_URL_PRUEBA` | — (para `node --test`) | Base que las pruebas **borran** en cada corrida; su nombre debe terminar en `_prueba` |
 | `STOCKVOZ_DEMO` | `1` | `0` para no cargar las cuentas y negocios de demostración |
+| `STOCKVOZ_PRUEBA` | `0` | `1` para mostrar «Probar sin registrarse»: una tienda de ejemplo por visitante, segura en público (máximo 40 por IP y por hora) |
 | `STOCKVOZ_COOKIE_SEGURA` | `0` | `1` para que la cookie de sesión solo viaje por HTTPS (obligatorio al publicar) |
 | `STOCKVOZ_PROXIES_CONFIABLES` | `0` | Cuántos proxies propios hay delante (CloudFront, balanceador). Sin esto la IP del cliente se pierde; con esto de más, cualquiera podría falsearla |
 | `STOCKVOZ_IA` | `0` | `n8n` o `directo` para interpretar con IA, con las reglas como respaldo (ver abajo) |
@@ -84,7 +110,7 @@ cd stockvoz
 node --test
 ```
 
-137 pruebas: el intérprete de frases (53 casos vigilados, incluidas las frases con varias operaciones), las migraciones (4), el flujo de n8n generado (3), el módulo de IA con n8n y un proveedor simulados (24) y la API de punta a punta (aislamiento entre negocios,
+182 pruebas: el intérprete de frases (53 casos vigilados, incluidas las frases con varias operaciones), las migraciones (4), el flujo de n8n generado (3), el módulo de IA con n8n y un proveedor simulados (24) y la API de punta a punta (aislamiento entre negocios,
 roles, stock insuficiente, ventas simultáneas, anulaciones, invitaciones, exportación, archivos de la app instalable, validaciones, sesiones, CSRF, bloqueo por intentos fallidos, URLs malformadas y cabeceras de seguridad).
 Las que usan la base lo hacen sobre `DATABASE_URL_PRUEBA` y se niegan a correr si esa base no termina en `_prueba`.
 
@@ -317,6 +343,7 @@ Todas las rutas responden JSON. Las de inventario usan siempre el negocio de la 
 | DELETE | `/api/equipo/invitaciones/:id` | dueño | Cancelar una invitación sin usar |
 | DELETE | `/api/equipo/miembros/:id` | dueño | Quitar a alguien del negocio |
 | POST | `/api/equipo/miembros/:id/restablecer` | dueño | Código para que esa persona cambie su contraseña; se devuelve una sola vez |
+| POST | `/api/prueba` | — | Con `STOCKVOZ_PRUEBA=1`: crea una tienda de ejemplo y deja la sesión iniciada |
 | POST | `/api/restablecer` | — | Cambiar la contraseña con `correo`, `codigo` y `clave`; deja la sesión iniciada |
 | GET | `/api/productos` | negocio | Lista (`?inactivos=1` incluye desactivados) |
 | POST | `/api/productos` | dueño | Crear (`nombre`, `precio`, `stock`, `stockMinimo`) |

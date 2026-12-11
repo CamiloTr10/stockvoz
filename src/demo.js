@@ -3,6 +3,7 @@
 // Cuentas de prueba (solo para desarrollo local):
 //   demo@stockvoz.test      / demo12345  → dueña de dos negocios
 //   encargado@stockvoz.test / demo12345  → encargado de la tienda (no puede editar productos)
+const crypto = require('node:crypto');
 const { uno } = require('./db');
 const { hashClave } = require('./auth');
 const { crearProducto, registrarMovimiento } = require('./inventario');
@@ -68,4 +69,17 @@ async function sembrarSiVacia(db, ahora) {
   return true;
 }
 
-module.exports = { sembrarSiVacia, CLAVE_DEMO };
+// "Probar sin registrarse": cada visitante recibe su propia tienda con una semana de historia
+// hasta hoy. La cuenta tiene una clave al azar que nadie conoce, así que solo se entra con la
+// sesión que se crea en ese momento; no hay contraseñas compartidas como en las cuentas demo.
+// shortcut: estas cuentas no se borran solas; si llegan a pesar, limpiar las de más de 7 días.
+async function crearNegocioPrueba(db, ahora) {
+  const sufijo = crypto.randomBytes(6).toString('hex');
+  const usuarioId = (await uno(db, 'INSERT INTO usuarios (nombre, correo, clave_hash, creado_en) VALUES ($1, $2, $3, $4) RETURNING id',
+    ['Visitante', 'prueba-' + sufijo + '@stockvoz.prueba', hashClave(crypto.randomBytes(24).toString('base64url')), ahora])).id;
+  const n = await negocio(db, 'Tienda de prueba', [[usuarioId, 'dueno']], TIENDA, ahora);
+  await historial(db, n, usuarioId, ahora);
+  return { usuarioId: usuarioId, negocioId: n.id };
+}
+
+module.exports = { sembrarSiVacia, crearNegocioPrueba, CLAVE_DEMO };
