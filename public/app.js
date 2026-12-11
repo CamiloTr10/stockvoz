@@ -121,6 +121,8 @@
       ? s.negocio.nombre + ' · ' + (s.rol === 'dueno' ? 'Dueño' : 'Encargado') : '';
     document.getElementById('btn-cambiar').hidden = !(s && s.negocios.length > 1);
     document.getElementById('btn-equipo').hidden = !(s && s.rol === 'dueno');
+    // Sin sesión, la barra invita a probar: es lo primero que ve quien abre el enlace.
+    document.getElementById('btn-probar-barra').hidden = Boolean(s) || !estado.config.prueba;
     document.querySelectorAll('.nav a').forEach(function (a) {
       var activa = location.hash.indexOf(a.getAttribute('data-ruta')) === 0;
       a.classList.toggle('activa', activa);
@@ -136,6 +138,16 @@
   });
   document.getElementById('btn-cambiar').addEventListener('click', function () { location.hash = '#/negocio'; });
   document.getElementById('btn-equipo').addEventListener('click', function () { location.hash = '#/equipo'; });
+  // Lleva al botón "Probar sin registrarse" de la pantalla de ingreso y lo activa.
+  document.getElementById('btn-probar-barra').addEventListener('click', function () {
+    var irA = function () {
+      var b = document.getElementById('probar');
+      if (b) { b.scrollIntoView({ block: 'center' }); b.focus(); b.click(); }
+    };
+    if (rutaActual() === '#/ingresar') { irA(); return; }
+    location.hash = '#/ingresar';
+    setTimeout(irA, 50);
+  });
 
   var RUTAS = {
     '#/ingresar': vistaIngreso,

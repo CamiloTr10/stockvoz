@@ -67,6 +67,20 @@ small { color: var(--muted); font-weight: 500; }
   background: var(--paper); border-bottom: var(--edge);
   padding: .55rem 1.2rem; min-height: 60px;
 }
+.marca img { transition: transform .2s ease; }
+.marca:hover img { transform: rotate(-8deg) scale(1.06); }
+.btn-probar-barra {
+  display: inline-flex; align-items: center; gap: .45rem; margin-left: auto;
+  background: var(--sun); color: var(--ink); font: 800 .92rem var(--font-body);
+  border: var(--edge); border-radius: 999px; box-shadow: var(--hard-sm);
+  padding: .45rem 1rem; min-height: 2.6rem; cursor: pointer;
+  transition: transform .1s ease, box-shadow .1s ease;
+}
+.btn-probar-barra[hidden] { display: none; }
+.btn-probar-barra:hover { transform: translate(1px, 1px); box-shadow: 2px 2px 0 var(--ink); }
+.btn-probar-barra:active { transform: translate(3px, 3px); box-shadow: none; }
+.punto-vivo { width: .6rem; height: .6rem; border-radius: 50%; background: var(--coral); border: 2px solid var(--ink); animation: pulso 1.4s ease-in-out infinite; }
+@keyframes pulso { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.35); } }
 .marca { display: flex; align-items: center; gap: .5rem; text-decoration: none; color: var(--ink); font-family: var(--font-display); font-weight: 900; font-stretch: 75%; font-variation-settings: "wdth" 75; font-size: 1.7rem; }
 .barra-negocio { display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; justify-content: flex-end; font-size: .92rem; }
 #negocio-actual { font-weight: 700; color: var(--ink); }
@@ -326,7 +340,10 @@ dialog::backdrop { background: rgba(13, 18, 51, .55); }
 }
 @media (max-width: 600px) {
   .barra { padding: .5rem .8rem; }
-  .marca span { display: none; }
+  .marca { font-size: 1.45rem; }
+  .marca img { width: 30px; height: 30px; }
+  body:not(.sin-sesion) .marca span { display: none; } /* con sesión, el espacio es para el negocio */
+  .btn-probar-barra { font-size: .85rem; padding: .35rem .8rem; }
   .tarjeta { padding: 1rem; box-shadow: var(--hard-sm); }
   .campos { grid-template-columns: 1fr; }
   .fila-instruccion { flex-direction: column; }
