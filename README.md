@@ -110,7 +110,7 @@ cd stockvoz
 node --test
 ```
 
-182 pruebas: el intérprete de frases (53 casos vigilados, incluidas las frases con varias operaciones), las migraciones (4), el flujo de n8n generado (3), el módulo de IA con n8n y un proveedor simulados (24) y la API de punta a punta (aislamiento entre negocios,
+191 pruebas: el intérprete de frases (53 casos vigilados, incluidas las frases con varias operaciones), las migraciones (4), el flujo de n8n generado (3), el módulo de IA con n8n y un proveedor simulados (24) y la API de punta a punta (aislamiento entre negocios,
 roles, stock insuficiente, ventas simultáneas, anulaciones, invitaciones, exportación, archivos de la app instalable, validaciones, sesiones, CSRF, bloqueo por intentos fallidos, URLs malformadas y cabeceras de seguridad).
 Las que usan la base lo hacen sobre `DATABASE_URL_PRUEBA` y se niegan a correr si esa base no termina en `_prueba`.
 
@@ -343,6 +343,8 @@ Todas las rutas responden JSON. Las de inventario usan siempre el negocio de la 
 | DELETE | `/api/equipo/invitaciones/:id` | dueño | Cancelar una invitación sin usar |
 | DELETE | `/api/equipo/miembros/:id` | dueño | Quitar a alguien del negocio |
 | POST | `/api/equipo/miembros/:id/restablecer` | dueño | Código para que esa persona cambie su contraseña; se devuelve una sola vez |
+| POST | `/api/productos/importar` | dueño | Carga muchos `productos` de una vez (desde Excel, CSV o PostgreSQL); salta los que ya existen y explica cada fila rechazada |
+| POST | `/api/negocio/ejemplo` | dueño | Carga productos y una semana de ventas de ejemplo; solo en un negocio vacío |
 | POST | `/api/prueba` | — | Con `STOCKVOZ_PRUEBA=1`: crea una tienda de ejemplo y deja la sesión iniciada |
 | POST | `/api/restablecer` | — | Cambiar la contraseña con `correo`, `codigo` y `clave`; deja la sesión iniciada |
 | GET | `/api/productos` | negocio | Lista (`?inactivos=1` incluye desactivados) |
@@ -383,6 +385,20 @@ Al cambiar la interfaz hay que subir el número de `CACHE` en `sw.js`.
 
 Para comprobarlo: abre la app en Chrome, entra a *Herramientas de desarrollo → Application → Service Workers*
 (debe aparecer activado) y *Manifest* (sin advertencias). Con *Offline* marcado, la app debe seguir abriendo.
+
+## Importar el inventario
+
+Un negocio nuevo ve en Inicio la guía **Primeros pasos**: cargar el inventario, dictar la primera venta e invitar al equipo. Cada paso se marca solo cuando ya está hecho.
+
+**Inventario → Importar** acepta tres caminos. Todos terminan en una vista previa antes de guardar:
+
+- **Pegar desde Excel o Google Sheets:** se copian las celdas con sus títulos y se pegan en el recuadro.
+- **Subir un CSV:** el de Excel (`;` y Windows-1252), el de Google Sheets o el de otro programa (`,` y UTF-8).
+- **Desde PostgreSQL u otra base:** se exporta a CSV, por ejemplo con `\copy (SELECT nombre, precio, stock, stock_minimo FROM productos) TO 'inventario.csv' CSV HEADER`, y se sube.
+
+`public/tabla.js` reconoce las columnas por su título, en español o en inglés (*producto*, *precio de venta*, *existencias*, *mínimo*, *name*, *quantity*…), y limpia formatos como `$ 2.900` o `40 und`. Si no hay títulos, toma el orden de la plantilla: nombre, precio, stock, mínimo. El servidor valida cada fila otra vez. Guarda las válidas en una sola transacción, salta los productos que ya existen (importar dos veces no duplica nada) y explica cada fila rechazada.
+
+Atajo consciente: un `.xlsx` no se lee directo, porque pediría una librería nueva. La pantalla pide guardarlo como CSV o copiar y pegar las celdas.
 
 ## Exportar a CSV
 

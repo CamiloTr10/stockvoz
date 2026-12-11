@@ -87,6 +87,49 @@ async function crearProducto(db, negocioId, usuarioId, datos) {
   } catch (e) { throw duplicado(e); }
 }
 
+const MAX_IMPORTAR = 2000;
+
+// Carga muchos productos de una vez (desde Excel, CSV o PostgreSQL; el navegador ya convirtió el
+// archivo en filas). Primero se revisan todas, después se guardan las válidas en UNA transacción:
+// o entran todas o ninguna, nunca un inventario a medias. Las que ya existen se saltan, no se
+// pisan: importar dos veces el mismo archivo no duplica ni cambia nada.
+async function importarProductos(db, negocioId, usuarioId, filas, ahora) {
+  if (!Array.isArray(filas) || filas.length === 0) { throw new ErrorApi(400, 'No llegó ningún producto para importar.'); }
+  if (filas.length > MAX_IMPORTAR) { throw new ErrorApi(400, 'Se pueden importar hasta ' + MAX_IMPORTAR.toLocaleString('es-CO') + ' productos por vez.'); }
+  const existentes = new Set((await todos(db, 'SELECT lower(nombre) AS n FROM productos WHERE negocio_id = $1', [negocioId])).map(function (r) { return r.n; }));
+  const validas = [];
+  const omitidos = [];
+  const errores = [];
+  filas.forEach(function (f, i) {
+    try {
+      const d = f || {};
+      const p = {
+        nombre: nombreProducto(d.nombre),
+        precio: entero(d.precio === undefined || d.precio === '' ? 0 : d.precio, 'El precio', 0, MAX_PRECIO),
+        stock: entero(d.stock === undefined || d.stock === '' ? 0 : d.stock, 'El stock', 0, MAX_CANTIDAD),
+        minimo: entero(d.stockMinimo === undefined || d.stockMinimo === '' ? 0 : d.stockMinimo, 'El stock mínimo', 0, MAX_CANTIDAD)
+      };
+      const clave = p.nombre.toLowerCase();
+      if (existentes.has(clave)) { omitidos.push(p.nombre); return; }
+      existentes.add(clave);   // el mismo nombre repetido dentro del archivo cuenta una sola vez
+      validas.push(p);
+    } catch (e) {
+      if (!(e instanceof ErrorApi)) { throw e; }
+      errores.push({ fila: i + 1, nombre: f && typeof f.nombre === 'string' ? f.nombre.slice(0, 80) : '', error: e.message });
+    }
+  });
+  await transaccion(db, async function (t) {
+    for (const p of validas) {
+      const id = (await uno(t, 'INSERT INTO productos (negocio_id, nombre, precio, stock, stock_minimo) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+        [negocioId, p.nombre, p.precio, p.stock, p.minimo])).id;
+      if (p.stock > 0) {
+        await insertarMovimiento(t, { negocioId, productoId: id, usuarioId, tipo: 'entrada', cantidad: p.stock, precio: p.precio, stockResultante: p.stock, origen: 'inicial', texto: 'Importado', ahora: ahora });
+      }
+    }
+  }).catch(function (e) { throw duplicado(e); });
+  return { creados: validas.length, omitidos: omitidos, errores: errores };
+}
+
 // Edita datos descriptivos. El stock no se edita aquí: solo cambia con movimientos.
 async function actualizarProducto(db, negocioId, id, datos) {
   const p = await obtenerProducto(db, negocioId, id);
@@ -242,7 +285,7 @@ async function reporte(db, negocioId, ahora, dias) {
 }
 
 module.exports = {
-  fechaLocal, diasAtras, MAX_CANTIDAD, listarProductos, crearProducto, actualizarProducto, registrarMovimiento, anularMovimiento,
+  fechaLocal, diasAtras, MAX_CANTIDAD, listarProductos, crearProducto, importarProductos, actualizarProducto, registrarMovimiento, anularMovimiento,
   movimientosCsv, campoCsv,
   listarMovimientos, panel, reporte
 };

@@ -160,6 +160,7 @@
     '#/registrar': vistaRegistrar,
     '#/recolectar': vistaRecolectar,
     '#/inventario': vistaInventario,
+    '#/importar': vistaImportar,
     '#/movimientos': vistaMovimientos,
     '#/reportes': vistaReportes
   };
@@ -529,6 +530,13 @@
     render('<h1>Inicio</h1><p class="cargando">Cargando resumen…</p>', 'Inicio');
     api('GET', '/api/panel').then(function (p) {
       var max = Math.max.apply(null, p.ventas7.map(function (d) { return d.total; }).concat([1]));
+      var guia = guiaInicio(p);
+      if (!p.productosActivos) {
+        render('<div class="encabezado"><div><h1>¡Bienvenido, ' + esc(estado.sesion.usuario.nombre) + '!</h1>' +
+          '<p class="sub">' + esc(estado.sesion.negocio.nombre) + ' ya está creado. Empecemos.</p></div></div>' + guia, 'Inicio');
+        activarGuia();
+        return;
+      }
       render(
         '<div class="encabezado"><div><h1>Hola, ' + esc(estado.sesion.usuario.nombre) + '</h1>' +
         '<p class="sub">Resumen de ' + esc(estado.sesion.negocio.nombre) + '</p></div>' +
@@ -538,7 +546,7 @@
           '<div class="kpi kpi--sol"><span><i class="material-icons" aria-hidden="true">payments</i>Ventas de hoy</span><b data-contar="' + p.ventasHoy + '" data-pesos>' + esc(pesos.format(p.ventasHoy)) + '</b>' + comparacion(p.ventasHoy, p.ventasAyer) + '</div>' +
           '<div class="kpi"><span><i class="material-icons" aria-hidden="true">inventory_2</i>Valor del inventario</span><b data-contar="' + p.valorInventario + '" data-pesos>' + esc(pesos.format(p.valorInventario)) + '</b><small>' + p.productosActivos + ' productos activos</small></div>' +
           '<div class="kpi' + (p.alertas.length ? ' kpi--alerta' : '') + '"><span><i class="material-icons" aria-hidden="true">warning_amber</i>Alertas de stock</span><b data-contar="' + p.alertas.length + '">' + p.alertas.length + '</b><small>' + (p.alertas.length ? 'por debajo del mínimo' : 'todo en orden') + '</small></div>' +
-        '</div>' +
+        '</div>' + guia +
 
         '<div class="rejilla">' +
           '<section class="tarjeta" aria-labelledby="t-ventas"><h2 id="t-ventas">Ventas de los últimos 7 días</h2>' +
@@ -567,7 +575,126 @@
           '<p><a href="#/movimientos">Ver todo el historial</a></p></section>',
         'Inicio');
       contarHacia(vista);
+      activarGuia();
     }).catch(function (e) { render('<h1>Inicio</h1><p class="error">' + esc(e.message) + '</p>', 'Inicio'); });
+  }
+
+  // Guía de primeros pasos: aparece mientras el negocio no tenga productos o no haya registrado
+  // su primer movimiento. Cada paso se marca solo cuando ya está hecho.
+  function guiaInicio(p) {
+    var esDueno = estado.sesion.rol === 'dueno';
+    var conProductos = p.productosActivos > 0;
+    var conMovimiento = p.recientes.some(function (m) { return m.origen !== 'inicial'; });
+    if (conProductos && conMovimiento) { return ''; }
+    if (!esDueno && !conProductos) {
+      return '<section class="tarjeta guia"><h2>Aún no hay productos</h2><p class="sub">El dueño del negocio debe cargar el inventario. Cuando lo haga, aquí podrás registrar ventas hablando.</p></section>';
+    }
+    var pasos = [
+      { hecho: conProductos, titulo: 'Carga tu inventario', texto: 'Pega tu lista desde Excel o Google Sheets, sube un CSV o tráela de tu base de datos. También puedes crear los productos uno por uno.',
+        accion: '<a class="btn" href="#/importar"><i class="material-icons" aria-hidden="true">upload_file</i>Importar inventario</a>' +
+          (conProductos ? '' : '<button type="button" class="btn btn--blanco" id="cargar-ejemplo"><i class="material-icons" aria-hidden="true">auto_awesome</i>Usar datos de ejemplo</button>') },
+      { hecho: conMovimiento, titulo: 'Dicta tu primera venta', texto: 'Toca el micrófono y di algo como «vendí 3 panes y 2 gaseosas». Revisas lo que entendió y confirmas.',
+        accion: '<a class="btn" href="#/registrar"><i class="material-icons" aria-hidden="true">mic</i>Registrar hablando</a>' },
+      { hecho: false, titulo: 'Invita a tu equipo (opcional)', texto: 'Genera un código para que tu encargado registre desde su propio celular.',
+        accion: '<a class="btn btn--blanco" href="#/equipo"><i class="material-icons" aria-hidden="true">group_add</i>Ir a Equipo</a>' }
+    ];
+    var listos = pasos.filter(function (x) { return x.hecho; }).length;
+    return '<section class="tarjeta guia" aria-labelledby="t-guia">' +
+      '<div class="guia-cabeza"><div><h2 id="t-guia">Primeros pasos en StockVoz</h2><p class="sub">Tres pasos y tu inventario se maneja con la voz.</p></div>' +
+      '<span class="guia-progreso" aria-label="' + listos + ' de 3 pasos hechos">' + listos + '/3</span></div>' +
+      '<ol class="guia-pasos" role="list">' + pasos.map(function (x, i) {
+        return '<li class="' + (x.hecho ? 'hecho' : '') + '"><span class="guia-num" aria-hidden="true">' + (x.hecho ? '<i class="material-icons">check</i>' : (i + 1)) + '</span>' +
+          '<div><h3>' + esc(x.titulo) + (x.hecho ? ' <small>listo</small>' : '') + '</h3><p>' + esc(x.texto) + '</p>' +
+          (x.hecho ? '' : '<div class="acciones">' + x.accion + '</div>') + '</div></li>';
+      }).join('') + '</ol></section>';
+  }
+
+  function activarGuia() {
+    var b = document.getElementById('cargar-ejemplo');
+    if (!b) { return; }
+    b.addEventListener('click', function () {
+      b.disabled = true;
+      api('POST', '/api/negocio/ejemplo', {}).then(function (r) {
+        avisar('Listo: cargamos ' + r.productos + ' productos y una semana de ventas de ejemplo.');
+        vistaPanel();
+      }).catch(function (e) { b.disabled = false; avisar(e.message, true); });
+    });
+  }
+
+  /* ---------- Importar inventario ---------- */
+  var PLANTILLA = 'nombre;precio;stock;stock_minimo\r\nArroz Diana 500 g;2900;40;10\r\nGaseosa 1,5 L;6500;24;6\r\nPan tajado;5800;8;4\r\n';
+
+  function vistaImportar() {
+    if (estado.sesion.rol !== 'dueno') { location.hash = '#/inventario'; return; }
+    render(
+      '<div class="encabezado"><div><h1>Importar inventario</h1><p class="sub">Trae tus productos de una vez. Los que ya existen no se tocan.</p></div></div>' +
+      '<div class="importar-origenes">' +
+        '<section class="tarjeta"><h2><i class="material-icons" aria-hidden="true">table_view</i>Desde Excel o Google Sheets</h2>' +
+          '<p class="sub">Selecciona las columnas en tu hoja (con los títulos), copia y pega aquí.</p>' +
+          '<label for="pegado" class="visually-hidden">Pega aquí tu inventario</label>' +
+          '<textarea id="pegado" rows="6" placeholder="nombre&#9;precio&#9;stock&#9;mínimo&#10;Arroz 500 g&#9;2900&#9;40&#9;10"></textarea></section>' +
+        '<section class="tarjeta"><h2><i class="material-icons" aria-hidden="true">description</i>Desde un archivo CSV</h2>' +
+          '<p class="sub">En Excel: <b>Archivo → Guardar como → CSV UTF-8</b>. También sirve el CSV que exporta otro programa de inventario.</p>' +
+          '<label class="btn btn--blanco archivo"><i class="material-icons" aria-hidden="true">upload_file</i>Elegir archivo<input type="file" id="archivo" accept=".csv,.txt,.tsv,.xlsx,.xls"></label>' +
+          '<p><button type="button" class="enlace" id="plantilla">Descargar plantilla de ejemplo</button></p></section>' +
+        '<section class="tarjeta"><h2><i class="material-icons" aria-hidden="true">storage</i>Desde PostgreSQL u otra base</h2>' +
+          '<p class="sub">Exporta la tabla de productos a CSV y súbela arriba. En PostgreSQL, desde <code>psql</code>:</p>' +
+          '<pre class="comando">\\copy (SELECT nombre, precio, stock, stock_minimo FROM productos) TO \'inventario.csv\' CSV HEADER</pre>' +
+          '<p class="sub">Cambia los nombres por los de tus columnas. En MySQL o SQL Server, usa «Exportar resultados a CSV».</p></section>' +
+      '</div>' +
+      '<div id="vista-previa" aria-live="polite"></div>', 'Importar inventario');
+
+    var filas = [];
+    var previa = document.getElementById('vista-previa');
+
+    function mostrar(texto) {
+      var r = StockVozTabla.leer(texto);
+      filas = r.filas;
+      if (!filas.length) { previa.innerHTML = texto.trim() ? '<p class="error" role="alert">No encontré productos. Revisa que la primera columna sea el nombre.</p>' : ''; return; }
+      var faltan = ['precio', 'stock'].filter(function (c) { return r.columnas[c] === undefined; });
+      previa.innerHTML = '<section class="tarjeta"><h2>Vista previa: ' + filas.length + ' producto' + (filas.length === 1 ? '' : 's') + '</h2>' +
+        (r.encabezado ? '' : '<p class="sub">No vi títulos de columna; tomé el orden nombre, precio, stock, mínimo.</p>') +
+        (faltan.length ? '<p class="sub">No encontré la columna de ' + faltan.join(' ni de ') + ': quedará en 0 y la puedes editar después.</p>' : '') +
+        '<div class="tabla-envoltura"><table class="tabla"><thead><tr><th scope="col">Producto</th><th scope="col" class="num">Precio</th><th scope="col" class="num">Stock</th><th scope="col" class="num">Mínimo</th></tr></thead><tbody>' +
+        filas.slice(0, 8).map(function (f) {
+          return '<tr><td data-etiqueta="Producto"><b>' + esc(f.nombre) + '</b></td><td data-etiqueta="Precio" class="num">' + esc(typeof f.precio === 'number' ? pesos.format(f.precio) : (f.precio || '—')) + '</td>' +
+            '<td data-etiqueta="Stock" class="num">' + esc(f.stock === '' ? '0' : f.stock) + '</td><td data-etiqueta="Mínimo" class="num">' + esc(f.stockMinimo === '' ? '0' : f.stockMinimo) + '</td></tr>';
+        }).join('') + '</tbody></table></div>' +
+        (filas.length > 8 ? '<p class="sub">…y ' + (filas.length - 8) + ' más.</p>' : '') +
+        '<div class="acciones"><button type="button" class="btn btn--grande" id="importar">Importar ' + filas.length + ' producto' + (filas.length === 1 ? '' : 's') + '</button></div>' +
+        '<div id="resultado-importar"></div></section>';
+      document.getElementById('importar').addEventListener('click', importar);
+    }
+
+    function importar() {
+      var b = document.getElementById('importar');
+      b.disabled = true; b.textContent = 'Importando…';
+      api('POST', '/api/productos/importar', { productos: filas }).then(function (r) {
+        previa.innerHTML = '<section class="tarjeta resultado-importar"><h2><i class="material-icons" aria-hidden="true">task_alt</i>' + r.creados + ' producto' + (r.creados === 1 ? '' : 's') + ' importado' + (r.creados === 1 ? '' : 's') + '</h2>' +
+          (r.omitidos.length ? '<p class="sub">' + r.omitidos.length + ' ya existían y no se tocaron.</p>' : '') +
+          (r.errores.length ? '<p class="sub">' + r.errores.length + ' fila' + (r.errores.length === 1 ? '' : 's') + ' con problemas:</p><ul class="lista-errores">' +
+            r.errores.slice(0, 20).map(function (e) { return '<li>Fila ' + e.fila + (e.nombre ? ' («' + esc(e.nombre) + '»)' : '') + ': ' + esc(e.error) + '</li>'; }).join('') + '</ul>' : '') +
+          '<div class="acciones"><a class="btn btn--grande" href="#/registrar"><i class="material-icons" aria-hidden="true">mic</i>Dictar mi primera venta</a><a class="btn btn--blanco" href="#/inventario">Ver inventario</a></div></section>';
+      }).catch(function (e) { b.disabled = false; b.textContent = 'Importar'; avisar(e.message, true); });
+    }
+
+    document.getElementById('pegado').addEventListener('input', function (e) { mostrar(e.target.value); });
+    document.getElementById('archivo').addEventListener('change', function (e) {
+      var f = e.target.files[0];
+      if (!f) { return; }
+      if (/\.xlsx?$/i.test(f.name)) {
+        // shortcut: no se lee .xlsx directo (pediría una librería); si hace falta, agregar SheetJS.
+        previa.innerHTML = '<p class="error" role="alert">Ese es un archivo de Excel (.xlsx). Ábrelo en Excel y usa <b>Archivo → Guardar como → CSV UTF-8</b>, o copia las celdas y pégalas en el recuadro de arriba.</p>';
+        return;
+      }
+      f.arrayBuffer().then(function (buf) { mostrar(StockVozTabla.decodificar(new Uint8Array(buf))); });
+    });
+    document.getElementById('plantilla').addEventListener('click', function () {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['﻿' + PLANTILLA], { type: 'text/csv;charset=utf-8' }));
+      a.download = 'plantilla-inventario-stockvoz.csv';
+      document.body.appendChild(a); a.click(); a.remove();
+    });
   }
 
   // "+12 % frente a ayer": la cifra de hoy sola no dice si el día va bien o mal.
@@ -1313,7 +1440,8 @@
     var esDueno = estado.sesion.rol === 'dueno';
     render(
       '<div class="encabezado"><div><h1>Inventario</h1><p class="sub">El stock cambia solo con movimientos; así el historial siempre cuadra.</p></div>' +
-      (esDueno ? '<button type="button" class="btn btn--grande" id="nuevo"><i class="material-icons" aria-hidden="true">add</i>Nuevo producto</button>' : '') + '</div>' +
+      (esDueno ? '<div class="acciones"><a class="btn btn--blanco" href="#/importar"><i class="material-icons" aria-hidden="true">upload_file</i>Importar</a>' +
+        '<button type="button" class="btn btn--grande" id="nuevo"><i class="material-icons" aria-hidden="true">add</i>Nuevo producto</button></div>' : '') + '</div>' +
       '<div class="filtros">' +
         '<label for="buscar" class="visually-hidden">Buscar producto</label><input id="buscar" type="search" placeholder="Buscar producto…">' +
         '<label class="radio"><input type="checkbox" id="ver-inactivos"> Mostrar desactivados</label>' +
@@ -1337,7 +1465,7 @@
       var visibles = productos.filter(function (p) { return p.nombre.toLowerCase().indexOf(q) !== -1; });
       var zona = document.getElementById('lista-productos');
       if (!visibles.length) {
-        zona.innerHTML = '<p class="vacio">' + (productos.length ? 'Ningún producto coincide con la búsqueda.' : 'Aún no hay productos.' + (esDueno ? ' Crea el primero con «Nuevo producto».' : '')) + '</p>';
+        zona.innerHTML = '<p class="vacio">' + (productos.length ? 'Ningún producto coincide con la búsqueda.' : 'Aún no hay productos.' + (esDueno ? ' Impórtalos desde Excel con «Importar» o crea el primero con «Nuevo producto».' : '')) + '</p>';
         return;
       }
       zona.innerHTML = '<div class="tabla-envoltura"><table class="tabla"><thead><tr><th scope="col">Producto</th><th scope="col" class="num">Precio</th>' +

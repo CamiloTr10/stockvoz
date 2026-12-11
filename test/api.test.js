@@ -241,6 +241,47 @@ test('probar sin registrarse: cada visitante recibe su propia tienda con ventas 
   assert.strictEqual((await cliente()('GET', '/api/config')).datos.prueba, true);
 });
 
+test('importar inventario: guarda las válidas, salta las repetidas y explica los errores', async function () {
+  const api = cliente();
+  await api('POST', '/api/registro', { negocio: 'Granero Importado', nombre: 'Lucía', correo: 'lucia@ejemplo.test', clave: 'clave-segura-1' });
+  const filas = [
+    { nombre: 'Arroz Diana 500 g', precio: '2900', stock: '40', stockMinimo: '10' },
+    { nombre: 'Panela', precio: 3500, stock: 12 },
+    { nombre: 'arroz diana 500 g', precio: 1, stock: 1 },           // repetida dentro del archivo
+    { nombre: 'X', precio: 100 },                                    // nombre muy corto
+    { nombre: 'Atún', precio: 'mil', stock: 3 }                      // precio que no es número
+  ];
+  const r = await api('POST', '/api/productos/importar', { productos: filas });
+  assert.strictEqual(r.estado, 200, JSON.stringify(r.datos));
+  assert.strictEqual(r.datos.creados, 2);
+  assert.deepStrictEqual(r.datos.omitidos, ['arroz diana 500 g']);
+  assert.deepStrictEqual(r.datos.errores.map(function (e) { return e.fila; }), [4, 5]);
+  const productos = (await api('GET', '/api/productos')).datos;
+  assert.deepStrictEqual(productos.map(function (p) { return [p.nombre, p.stock, p.stockMinimo]; }), [['Arroz Diana 500 g', 40, 10], ['Panela', 12, 0]]);
+  // Importar otra vez el mismo archivo no duplica ni cambia nada.
+  const otra = await api('POST', '/api/productos/importar', { productos: filas.slice(0, 2) });
+  assert.strictEqual(otra.datos.creados, 0);
+  assert.strictEqual((await api('GET', '/api/productos')).datos.length, 2);
+  assert.strictEqual((await api('POST', '/api/productos/importar', { productos: [] })).estado, 400);
+});
+
+test('importar inventario: solo el dueño', async function () {
+  const s = await ingresar('encargado@stockvoz.test');
+  const r = await s.api('POST', '/api/productos/importar', { productos: [{ nombre: 'Algo nuevo', precio: 100 }] });
+  assert.strictEqual(r.estado, 403);
+});
+
+test('datos de ejemplo: solo en un negocio vacío, y dejan el panel con ventas de hoy', async function () {
+  const api = cliente();
+  await api('POST', '/api/registro', { negocio: 'Mi Negocio Sustentación', nombre: 'Camilo', correo: 'camilo@ejemplo.test', clave: 'clave-segura-1' });
+  const r = await api('POST', '/api/negocio/ejemplo', {});
+  assert.strictEqual(r.estado, 201, JSON.stringify(r.datos));
+  assert.strictEqual(r.datos.productos, 8);
+  const panel = (await api('GET', '/api/panel')).datos;
+  assert.ok(panel.ventasHoy > 0 && panel.alertas.length > 0);
+  assert.strictEqual((await api('POST', '/api/negocio/ejemplo', {})).estado, 409, 'nunca se mezclan con productos reales');
+});
+
 test('cerrar sesión invalida la cookie', async function () {
   const s = await ingresar('encargado@stockvoz.test');
   await s.api('DELETE', '/api/sesion');

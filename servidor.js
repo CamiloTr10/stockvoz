@@ -11,12 +11,14 @@ const auth = require('./src/auth');
 const inv = require('./src/inventario');
 const { crearIA, configDesdeEntorno } = require('./src/ia');
 const { crearVoz, configDesdeEntorno: configVozDesdeEntorno, MAX_AUDIO } = require('./src/voz');
-const { sembrarSiVacia, crearNegocioPrueba } = require('./src/demo');
+const { sembrarSiVacia, crearNegocioPrueba, cargarEjemplo } = require('./src/demo');
 const { ErrorApi } = require('./src/errores');
 
 const VERSION = require('./package.json').version;
 const PUBLICO = path.join(__dirname, 'public');
 const MAX_CUERPO = 16 * 1024;
+// Un inventario de 2.000 productos en JSON pesa unos 150 KB; se deja margen.
+const MAX_IMPORTACION = 512 * 1024;
 const COOKIE = 'sv_sesion';
 const TIPOS_ARCHIVO = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const CABECERAS = {
@@ -208,6 +210,13 @@ async function crearApp(opciones) {
       c.estado = 201;
       return inv.crearProducto(base, c.negocioId, c.sesion.usuario.id, c.cuerpo);
     }],
+    ['POST', /^\/api\/productos\/importar$/, 'dueno', function (c) {
+      return inv.importarProductos(base, c.negocioId, c.sesion.usuario.id, c.cuerpo.productos, ahora());
+    }],
+    ['POST', /^\/api\/negocio\/ejemplo$/, 'dueno', function (c) {
+      c.estado = 201;
+      return cargarEjemplo(base, c.negocioId, c.sesion.usuario.id, ahora());
+    }],
     ['PATCH', /^\/api\/productos\/(\d+)$/, 'dueno', function (c) {
       return inv.actualizarProducto(base, c.negocioId, Number(c.params[1]), c.cuerpo);
     }],
@@ -251,7 +260,8 @@ async function crearApp(opciones) {
     }
     const c = { url: url, params: ruta[1].exec(url.pathname), token: leerCookie(req), ip: ipCliente(req, proxies), estado: 200, cookie: null };
     // El audio necesita un cuerpo mucho mayor: base64 lo engorda una tercera parte.
-    c.cuerpo = await leerCuerpo(req, url.pathname === '/api/transcribir' ? Math.ceil(MAX_AUDIO * 4 / 3) + 1024 : MAX_CUERPO);
+    c.cuerpo = await leerCuerpo(req, url.pathname === '/api/transcribir' ? Math.ceil(MAX_AUDIO * 4 / 3) + 1024
+      : (url.pathname === '/api/productos/importar' ? MAX_IMPORTACION : MAX_CUERPO));
     if (ruta[2] !== 'nada') {
       c.sesion = await auth.leerSesion(base, c.token);
       if (!c.sesion) { throw new ErrorApi(401, 'Tu sesión terminó. Vuelve a ingresar.'); }

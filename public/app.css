@@ -149,17 +149,45 @@ body.sin-sesion main { margin-left: 0; margin-inline: auto; }
 .btn .material-icons { font-size: 22px; }
 .enlace { background: none; border: 0; padding: .3rem 0; font: 800 .95rem var(--font-body); color: var(--cobalt-deep); text-decoration: underline; cursor: pointer; }
 .form label, .campos label { display: block; font-weight: 700; color: var(--ink); margin: .8rem 0 .3rem; }
-input, select {
+input, select, textarea {
   width: 100%; font: 500 1.05rem var(--font-body); color: var(--ink);
   background: var(--paper); border: var(--edge); border-radius: 6px;
   padding: .6rem .7rem; min-height: 2.9rem;
 }
-input:focus-visible, select:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 1px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 1px; }
 input[type=checkbox], input[type=radio] { width: auto; min-height: 0; accent-color: var(--cobalt); transform: scale(1.25); margin-right: .35rem; }
 .form .btn { margin-top: 1rem; width: 100%; }
 .form .nota { margin: 1rem 0 0; text-align: center; }
 .acciones { display: flex; gap: .8rem; flex-wrap: wrap; margin-top: 1rem; }
 .acciones .btn { width: auto; }
+.encabezado .acciones { margin-top: 0; }
+
+/* ---------- Primeros pasos ---------- */
+.guia { border-color: var(--cobalt); box-shadow: 5px 5px 0 var(--cobalt); }
+.guia-cabeza { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.guia-progreso { font: 900 1.4rem var(--font-display); background: var(--sun); border: var(--edge); border-radius: 999px; padding: .2rem .8rem; box-shadow: var(--hard-sm); }
+.guia-pasos { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: .9rem; }
+.guia-pasos li { display: flex; gap: .9rem; align-items: flex-start; padding: .9rem; border: 2px dashed var(--ink); border-radius: var(--radius); background: var(--paper); }
+.guia-pasos li.hecho { border-style: solid; opacity: .7; }
+.guia-pasos h3 { margin: .1rem 0 .3rem; font-size: 1.1rem; }
+.guia-pasos h3 small { font: 800 .75rem var(--font-body); background: #c8f7d4; border: 2px solid var(--ink); border-radius: 999px; padding: .05rem .5rem; vertical-align: middle; }
+.guia-pasos p { margin: 0; }
+.guia-pasos .acciones { margin-top: .7rem; }
+.guia-num { flex: none; display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 50%; border: var(--edge); background: var(--cobalt); color: #fff; font: 900 1.1rem var(--font-display); }
+.hecho .guia-num { background: #2fbf71; }
+.guia-num .material-icons { font-size: 20px; }
+
+/* ---------- Importar inventario ---------- */
+.importar-origenes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0 1.2rem; }
+.importar-origenes h2 { display: flex; align-items: center; gap: .45rem; font-size: 1.15rem; }
+.importar-origenes textarea { width: 100%; font: .9rem ui-monospace, Consolas, monospace; resize: vertical; }
+.archivo { position: relative; overflow: hidden; }
+.archivo input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.archivo:focus-within { outline: 3px solid var(--cobalt); outline-offset: 2px; }
+.comando { background: var(--ink); color: #e8ecff; border-radius: var(--radius); padding: .7rem .8rem; font: .8rem ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
+.resultado-importar h2 { display: flex; align-items: center; gap: .45rem; }
+.resultado-importar h2 .material-icons { color: #2fbf71; }
+.lista-errores { margin: .3rem 0 0; padding-left: 1.2rem; color: #a3271a; }
 fieldset { border: 0; padding: 0; margin: .8rem 0 0; }
 legend { font-weight: 700; color: var(--ink); margin-bottom: .3rem; padding: 0; }
 .radio, .campos label.radio { display: inline-flex; align-items: center; margin: 0 1.1rem 0 0; font-weight: 600; cursor: pointer; padding: .3rem 0; }

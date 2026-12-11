@@ -5,6 +5,7 @@
 //   encargado@stockvoz.test / demo12345  → encargado de la tienda (no puede editar productos)
 const crypto = require('node:crypto');
 const { uno } = require('./db');
+const { ErrorApi } = require('./errores');
 const { hashClave } = require('./auth');
 const { crearProducto, registrarMovimiento } = require('./inventario');
 
@@ -82,4 +83,19 @@ async function crearNegocioPrueba(db, ahora) {
   return { usuarioId: usuarioId, negocioId: n.id };
 }
 
-module.exports = { sembrarSiVacia, crearNegocioPrueba, CLAVE_DEMO };
+// "Cargar datos de ejemplo" en un negocio propio que todavía está vacío: los productos de la
+// tienda demo y una semana de ventas hasta hoy, para presentar o explorar antes de cargar lo real.
+async function cargarEjemplo(db, negocioId, usuarioId, ahora) {
+  if ((await uno(db, 'SELECT COUNT(*)::int AS n FROM productos WHERE negocio_id = $1', [negocioId])).n > 0) {
+    throw new ErrorApi(409, 'Este negocio ya tiene productos. Los datos de ejemplo solo se cargan en un negocio vacío.');
+  }
+  const haceUnaSemana = new Date(ahora.getTime() - 7 * 86400000);
+  const ids = [];
+  for (const p of TIENDA) {
+    ids.push((await crearProducto(db, negocioId, usuarioId, { nombre: p[0], precio: p[1], stock: p[2], stockMinimo: p[3], ahora: haceUnaSemana })).id);
+  }
+  await historial(db, { id: negocioId, productos: ids }, usuarioId, ahora);
+  return { productos: ids.length };
+}
+
+module.exports = { sembrarSiVacia, crearNegocioPrueba, cargarEjemplo, CLAVE_DEMO };
