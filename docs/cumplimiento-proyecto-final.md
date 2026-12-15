@@ -175,8 +175,9 @@ El enunciado pide un prototipo en **Figma o Adobe XD**. Lo que hay es la **app f
 | Escenario | Peticiones | Errores | Respuesta típica (p50) | p95 | Rendimiento |
 |---|---|---|---|---|---|
 | Local, 10 usuarios a la vez × 20 recorridos | 1.200 | 0 | 16–31 ms | 26–49 ms | 254 peticiones/s |
+| Publicada en Render (plan gratuito, desde Colombia), 3 usuarios × 5 recorridos | 90 | 0 | 163–186 ms | 199–865 ms | 9 peticiones/s |
 
-La prueba contra el servidor publicado (Render, plan gratuito) se agrega al publicar esta versión; ver la sección de cierre.
+En Render la mayor parte del tiempo es la distancia de red hasta el servidor. La prueba contra Render se hizo pequeña a propósito: cada usuario virtual crea una tienda de prueba, y hay un tope de 40 por hora.
 
 ## 11. Guía de estilo ✅
 
