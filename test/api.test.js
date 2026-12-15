@@ -303,6 +303,7 @@ test('panel de administración: solo para los correos de STOCKVOZ_ADMINS y sin m
   assert.strictEqual(m.totales.tiendasPrueba, antes.totales.tiendasPrueba + 1, 'la tienda de prueba se cuenta aparte');
   assert.strictEqual(m.totales.negocios, antes.totales.negocios, 'y no infla los negocios reales');
   assert.strictEqual(m.semana.movimientosNegociosReales, antes.semana.movimientosNegociosReales + 2);
+  assert.strictEqual(m.semana.movimientos, antes.semana.movimientos + 2, 'la historia inventada de la tienda de prueba no cuenta');
   assert.ok(m.exito.usoDeVoz >= 0 && m.exito.usoDeVoz <= 100);
   assert.ok('retencion' in m.exito && 'tasaAnulacion' in m.exito);
 });

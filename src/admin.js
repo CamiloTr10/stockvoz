@@ -25,10 +25,10 @@ async function metricas(db, ahora) {
     '(SELECT count(*) FROM suscripciones_push)::int AS suscripciones_push',
     [desde]);
 
-  // Movimientos de la última semana hechos por personas (sin el stock inicial ni las importaciones).
+  // Movimientos de la última semana hechos por personas: sin stock inicial, importaciones ni datos de ejemplo.
   const filas = await todos(db,
     'SELECT mv.origen, (mv.anulado_en IS NOT NULL) AS anulado, mv.negocio_id, mv.fecha_local, (' + ES_PRUEBA + ') AS prueba ' +
-    "FROM movimientos mv JOIN negocios n ON n.id = mv.negocio_id WHERE mv.origen <> 'inicial' AND mv.creado_en >= $1", [desde]);
+    "FROM movimientos mv JOIN negocios n ON n.id = mv.negocio_id WHERE mv.origen <> 'inicial' AND NOT mv.de_ejemplo AND mv.creado_en >= $1", [desde]);
 
   const conteo = function (lista) {
     const r = { total: lista.length, voz: 0, texto: 0, manual: 0, anulados: 0 };

@@ -57,6 +57,8 @@ async function historial(db, n, usuarioId, ahora) {
   // Deja dos productos en alerta, como en los wireframes.
   await registrarMovimiento(db, n.id, usuarioId, { productoId: n.productos[0], tipo: 'venta', cantidad: 4, origen: 'voz', textoOriginal: 'vendí 4 gaseosas de litro y medio', ahora: ahora });
   await registrarMovimiento(db, n.id, usuarioId, { productoId: n.productos[2], tipo: 'merma', cantidad: 6, origen: 'texto', textoOriginal: 'se vencieron 6 panes', ahora: ahora });
+  // Inventados: no cuentan en las métricas de Administración. El negocio estaba vacío antes de esto.
+  await db.query('UPDATE movimientos SET de_ejemplo = true WHERE negocio_id = $1', [n.id]);
 }
 
 async function sembrarSiVacia(db, ahora) {
