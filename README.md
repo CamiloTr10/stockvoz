@@ -9,6 +9,17 @@ Este prototipo implementa las 10 pantallas de los wireframes (web y app) más lo
 estaban dibujados: instrucción no entendida, producto ambiguo, producto inexistente, falta de
 cantidad, stock insuficiente, alta de productos, historial de movimientos y registro de negocios.
 
+## Requisitos del proyecto final
+
+`docs/cumplimiento-proyecto-final.md` explica punto por punto cómo Al Grano cumple los 23 requisitos del
+enunciado y qué evidencia debe aportar el equipo. Lo agregado para eso:
+
+- **Idiomas:** botón EN/ES en la barra (`public/idiomas.js`).
+- **Notificaciones push:** alertas de stock bajo, Web Push con VAPID hecho con `node:crypto` (`src/push.js`).
+- **Administración:** métricas de toda la plataforma en `#/admin`, solo para los correos de `STOCKVOZ_ADMINS` (`src/admin.js`).
+- **SEO y rendimiento:** metadatos, Open Graph, JSON-LD, `robots.txt`, `sitemap.xml` y compresión gzip.
+- **Prueba de carga:** `npm run carga -- [url] [usuarios] [vueltas]` (`evaluacion/carga.js`).
+
 ## Probarla sin instalar nada
 
 - **En internet (Render):** ver «Publicar en Render» abajo. En la pantalla de ingreso, **«Probar sin
@@ -116,7 +127,7 @@ cd stockvoz
 node --test
 ```
 
-191 pruebas: el intérprete de frases (53 casos vigilados, incluidas las frases con varias operaciones), las migraciones (4), el flujo de n8n generado (3), el módulo de IA con n8n y un proveedor simulados (24) y la API de punta a punta (aislamiento entre negocios,
+201 pruebas: el intérprete de frases (53 casos vigilados, incluidas las frases con varias operaciones), las migraciones (4), el flujo de n8n generado (3), el módulo de IA con n8n y un proveedor simulados (24) y la API de punta a punta (aislamiento entre negocios,
 roles, stock insuficiente, ventas simultáneas, anulaciones, invitaciones, exportación, archivos de la app instalable, validaciones, sesiones, CSRF, bloqueo por intentos fallidos, URLs malformadas y cabeceras de seguridad).
 Las que usan la base lo hacen sobre `DATABASE_URL_PRUEBA` y se niegan a correr si esa base no termina en `_prueba`.
 

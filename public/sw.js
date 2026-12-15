@@ -4,8 +4,8 @@
    porque mostrar un stock viejo sería peor que no mostrar nada. */
 
 // Al cambiar la interfaz, subir el número: así se borra la copia anterior.
-const CACHE = 'stockvoz-v5';
-const BASICOS = ['./', 'index.html', 'app.css', 'app.js', 'tabla.js', 'logo.svg',
+const CACHE = 'stockvoz-v6';
+const BASICOS = ['./', 'index.html', 'app.css', 'app.js', 'idiomas.js', 'tabla.js', 'logo.svg',
   'manifest.webmanifest', 'icono-192.png', 'icono-512.png', 'icono-512-maskable.png'];
 
 self.addEventListener('install', function (e) {
@@ -42,4 +42,29 @@ self.addEventListener('fetch', function (e) {
       });
     })
   );
+});
+
+// Notificaciones push: alertas de stock bajo que manda el servidor (ver src/push.js).
+self.addEventListener('push', function (e) {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { cuerpo: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.titulo || 'Al Grano', {
+    body: d.cuerpo || '',
+    icon: 'icono-192.png',
+    badge: 'icono-192.png',
+    tag: d.etiqueta || 'al-grano',
+    data: { url: d.url || '#/panel' }
+  }));
+});
+
+// Al tocar la alerta se abre la app (o se enfoca si ya estaba abierta) en la pantalla indicada.
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  const destino = new URL(e.notification.data && e.notification.data.url || '#/panel', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (ventanas) {
+    for (const v of ventanas) {
+      if ('focus' in v) { return v.navigate(destino).then(function (w) { return (w || v).focus(); }); }
+    }
+    return self.clients.openWindow(destino);
+  }));
 });

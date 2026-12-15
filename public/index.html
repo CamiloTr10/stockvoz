@@ -4,8 +4,19 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#2a3cf5">
-  <meta name="description" content="Al Grano: registra ventas, entradas y mermas de inventario hablando o escribiendo.">
-  <title>Al Grano</title>
+  <meta name="description" content="Al Grano: registra ventas, entradas y mermas de inventario hablando o escribiendo. La IA entiende la frase, tú confirmas y el stock se actualiza. Para tiendas de barrio.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://stockvoz.onrender.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="es_CO">
+  <meta property="og:site_name" content="Al Grano">
+  <meta property="og:title" content="Al Grano · Tu inventario, hablando">
+  <meta property="og:description" content="Dicta «vendí 3 panes y 2 gaseosas» y el inventario se actualiza. Gratis para probar, sin registrarse.">
+  <meta property="og:url" content="https://stockvoz.onrender.com/">
+  <meta property="og:image" content="https://stockvoz.onrender.com/icono-512.png">
+  <meta name="twitter:card" content="summary">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Al Grano","applicationCategory":"BusinessApplication","operatingSystem":"Web, Android, iOS, Windows","inLanguage":["es","en"],"description":"Inventario y ventas para tiendas de barrio registrados hablando o escribiendo, con inteligencia artificial.","url":"https://stockvoz.onrender.com/","offers":{"@type":"Offer","price":"0","priceCurrency":"COP"}}</script>
+  <title>Al Grano · Inventario por voz para tiendas de barrio</title>
   <link rel="icon" type="image/svg+xml" href="logo.svg">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icono-192.png">
@@ -25,11 +36,13 @@
       <img src="logo.svg" alt="" width="34" height="34">
       <span>Al Grano</span>
     </a>
+    <button type="button" class="btn-idioma" id="btn-idioma" data-no-traducir lang="en" aria-label="Change language to English">EN</button>
     <button type="button" class="btn-probar-barra" id="btn-probar-barra" hidden>
       <span class="punto-vivo" aria-hidden="true"></span>Probar gratis
     </button>
     <div class="barra-negocio">
       <span id="negocio-actual"></span>
+      <button type="button" class="enlace" id="btn-admin" hidden>Administración</button>
       <button type="button" class="enlace" id="btn-equipo" hidden>Equipo</button>
       <button type="button" class="enlace" id="btn-cambiar" hidden>Cambiar negocio</button>
       <button type="button" class="enlace" id="btn-salir">Salir</button>
@@ -59,7 +72,14 @@
 
   <div id="aviso" class="aviso" role="status" aria-live="polite"></div>
 
-  <noscript><p class="noscript">Al Grano necesita JavaScript para funcionar.</p></noscript>
+  <noscript>
+    <div class="noscript">
+      <h1>Al Grano: tu inventario, hablando</h1>
+      <p>Registra ventas, entradas y mermas de tu tienda hablando o escribiendo. La inteligencia artificial interpreta la frase, tú confirmas y el inventario se actualiza.</p>
+      <p>Al Grano necesita JavaScript para funcionar. Actívalo en tu navegador para usarla.</p>
+    </div>
+  </noscript>
+  <script src="idiomas.js"></script>
   <script src="tabla.js"></script>
   <script src="app.js"></script>
 </body>

@@ -15,6 +15,7 @@ let base;
 let n8n;                // n8n simulado: lo que hace en cada prueba lo decide manejadorIA
 let manejadorIA = function (req, res) { res.writeHead(503); res.end(); };
 let recibidasIA = [];
+let enviosPush = [];     // lo que el servidor le mandó a los servicios push (simulados)
 
 test.before(async function () {
   const url = process.env.DATABASE_URL_PRUEBA;
@@ -24,7 +25,7 @@ test.before(async function () {
   const c = new Client({ connectionString: url });
   await c.connect();
   // CASCADE: así no hay que actualizar esta lista cada vez que una migración agrega una tabla.
-  await c.query('DROP TABLE IF EXISTS restablecimientos, invitaciones, movimientos, productos, sesiones, membresias, usuarios, negocios, migraciones CASCADE');
+  await c.query('DROP TABLE IF EXISTS suscripciones_push, ajustes, restablecimientos, invitaciones, movimientos, productos, sesiones, membresias, usuarios, negocios, migraciones CASCADE');
   await c.end();
   n8n = http.createServer(function (req, res) {
     const partes = [];
@@ -32,7 +33,8 @@ test.before(async function () {
     req.on('end', function () { recibidasIA.push(Buffer.concat(partes).toString('utf8')); manejadorIA(req, res); });
   });
   const urlIA = await new Promise(function (r) { n8n.listen(0, '127.0.0.1', function () { r('http://127.0.0.1:' + n8n.address().port + '/webhook'); }); });
-  servidor = await crearApp({ urlDb: url, demo: true, prueba: true, ia: { url: urlIA, secreto: 'secreto-de-prueba', timeoutMs: 1000, limiteDiario: 1000 }, avisarIA: function () {} });
+  servidor = await crearApp({ urlDb: url, demo: true, prueba: true, ia: { url: urlIA, secreto: 'secreto-de-prueba', timeoutMs: 1000, limiteDiario: 1000 }, avisarIA: function () {}, admins: 'Jefa@Ejemplo.test, otra@ejemplo.test',
+    fetchPush: function (url, op) { enviosPush.push({ url: url, op: op }); return Promise.resolve({ status: 201, ok: true }); } });
   await new Promise(function (r) { servidor.listen(0, '127.0.0.1', function () { base = 'http://127.0.0.1:' + servidor.address().port; r(); }); });
 });
 test.after(function () { servidor.close(); n8n.close(); n8n.closeAllConnections(); });
@@ -280,6 +282,69 @@ test('datos de ejemplo: solo en un negocio vacío, y dejan el panel con ventas d
   const panel = (await api('GET', '/api/panel')).datos;
   assert.ok(panel.ventasHoy > 0 && panel.alertas.length > 0);
   assert.strictEqual((await api('POST', '/api/negocio/ejemplo', {})).estado, 409, 'nunca se mezclan con productos reales');
+});
+
+test('panel de administración: solo para los correos de STOCKVOZ_ADMINS y sin mezclar tiendas de prueba', async function () {
+  const jefa = cliente();
+  const r = await jefa('POST', '/api/registro', { negocio: 'Plataforma', nombre: 'Jefa', correo: 'jefa@ejemplo.test', clave: 'clave-segura-1' });
+  assert.strictEqual(r.datos.admin, true, 'la sesión avisa a la interfaz que es administradora');
+  const comun = cliente();
+  const r2 = await comun('POST', '/api/registro', { negocio: 'Tienda Común', nombre: 'Leo', correo: 'leo-admin@ejemplo.test', clave: 'clave-segura-1' });
+  assert.strictEqual(r2.datos.admin, false);
+  assert.strictEqual((await comun('GET', '/api/admin/metricas')).estado, 403, 'un dueño cualquiera no ve la plataforma');
+  assert.strictEqual((await cliente()('GET', '/api/admin/metricas')).estado, 401);
+
+  const antes = (await jefa('GET', '/api/admin/metricas')).datos;
+  await cliente()('POST', '/api/prueba', {});
+  const p = (await comun('POST', '/api/productos', { nombre: 'Café 250 g', precio: 9000, stock: 20, stockMinimo: 2 })).datos;
+  await comun('POST', '/api/movimientos', { productoId: p.id, tipo: 'venta', cantidad: 1, origen: 'voz' });
+  await comun('POST', '/api/movimientos', { productoId: p.id, tipo: 'venta', cantidad: 1, origen: 'texto' });
+  const m = (await jefa('GET', '/api/admin/metricas')).datos;
+  assert.strictEqual(m.totales.tiendasPrueba, antes.totales.tiendasPrueba + 1, 'la tienda de prueba se cuenta aparte');
+  assert.strictEqual(m.totales.negocios, antes.totales.negocios, 'y no infla los negocios reales');
+  assert.strictEqual(m.semana.movimientosNegociosReales, antes.semana.movimientosNegociosReales + 2);
+  assert.ok(m.exito.usoDeVoz >= 0 && m.exito.usoDeVoz <= 100);
+  assert.ok('retencion' in m.exito && 'tasaAnulacion' in m.exito);
+});
+
+test('notificaciones push: suscribirse, probar y alerta al cruzar el mínimo', async function () {
+  const crypto = require('node:crypto');
+  const api = cliente();
+  await api('POST', '/api/registro', { negocio: 'Tienda Alertas', nombre: 'Ana', correo: 'ana-push@ejemplo.test', clave: 'clave-segura-1' });
+  const clave = (await api('GET', '/api/push/clave')).datos.clave;
+  assert.strictEqual(Buffer.from(clave, 'base64url').length, 65, 'clave pública P-256 sin comprimir');
+  assert.strictEqual((await api('GET', '/api/push/clave')).datos.clave, clave, 'la clave no cambia entre llamadas');
+
+  const ua = crypto.createECDH('prime256v1');
+  const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/prueba-ana', keys: { p256dh: ua.generateKeys().toString('base64url'), auth: crypto.randomBytes(16).toString('base64url') } };
+  assert.strictEqual((await api('POST', '/api/push/suscripcion', { endpoint: 'https://127.0.0.1/x', keys: sub.keys })).estado, 400, 'SSRF');
+  assert.strictEqual((await api('POST', '/api/push/suscripcion', sub)).estado, 201);
+
+  enviosPush = [];
+  assert.strictEqual((await api('POST', '/api/push/probar', {})).datos.enviadas, 1);
+  const envio = enviosPush[0];
+  assert.strictEqual(envio.url, sub.endpoint);
+  assert.strictEqual(envio.op.headers['Content-Encoding'], 'aes128gcm');
+  assert.match(envio.op.headers.Authorization, new RegExp('^vapid t=[\\w-]+\\.[\\w-]+\\.[\\w-]+, k=' + clave + '$'));
+
+  const p = (await api('POST', '/api/productos', { nombre: 'Leche 1 L', precio: 4500, stock: 6, stockMinimo: 3 })).datos;
+  const vender = function (n) { return api('POST', '/api/movimientos', { productoId: p.id, tipo: 'venta', cantidad: n, origen: 'texto' }); };
+  const esperar = function () { return new Promise(function (r) { setTimeout(r, 150); }); };
+  enviosPush = [];
+  await vender(2); await esperar();                // 6 → 4: sigue sobre el mínimo
+  assert.strictEqual(enviosPush.length, 0);
+  await vender(1); await esperar();                // 4 → 3: cruza el mínimo
+  assert.strictEqual(enviosPush.length, 1, 'avisa al cruzar el mínimo');
+  await vender(1); await esperar();                // 3 → 2: ya estaba bajo, no repite
+  assert.strictEqual(enviosPush.length, 1, 'no avisa en cada venta posterior');
+
+  // Otro negocio no recibe las alertas de este.
+  const otro = cliente();
+  await otro('POST', '/api/registro', { negocio: 'Otra Tienda', nombre: 'Beto', correo: 'beto-push@ejemplo.test', clave: 'clave-segura-1' });
+  enviosPush = [];
+  assert.strictEqual((await otro('POST', '/api/push/probar', {})).datos.enviadas, 0);
+  assert.strictEqual((await api('POST', '/api/push/quitar', { endpoint: sub.endpoint })).estado, 200);
+  assert.strictEqual((await api('POST', '/api/push/probar', {})).datos.enviadas, 0, 'al quitarla ya no llegan');
 });
 
 test('cerrar sesión invalida la cookie', async function () {
@@ -729,6 +794,43 @@ test('el manifiesto y los iconos se sirven bien y cuadran entre sí', async func
     assert.strictEqual(b.subarray(1, 4).toString(), 'PNG', icono.src + ' no es un PNG');
     assert.strictEqual(b.readUInt32BE(16) + 'x' + b.readUInt32BE(20), icono.sizes, icono.src + ' no mide lo que dice el manifiesto');
   }
+});
+
+test('los archivos de texto viajan comprimidos y el PNG no', async function () {
+  const http = require('node:http');
+  const pedir = function (ruta) {
+    return new Promise(function (ok, mal) {
+      http.get(base + ruta, { headers: { 'Accept-Encoding': 'gzip, br' } }, function (r) {
+        const partes = [];
+        r.on('data', function (d) { partes.push(d); });
+        r.on('end', function () { ok({ r: r, cuerpo: Buffer.concat(partes) }); });
+      }).on('error', mal);
+    });
+  };
+  const js = await pedir('/app.js');
+  assert.strictEqual(js.r.headers['content-encoding'], 'gzip');
+  assert.strictEqual(js.r.headers.vary, 'Accept-Encoding');
+  const original = fs.readFileSync(require('node:path').join(__dirname, '..', 'public', 'app.js'));
+  assert.ok(js.cuerpo.length < original.length / 2, 'gzip debe al menos reducir app.js a la mitad');
+  assert.ok(require('node:zlib').gunzipSync(js.cuerpo).equals(original), 'lo comprimido debe ser el archivo exacto');
+  const png = await pedir('/icono-192.png');
+  assert.strictEqual(png.r.headers['content-encoding'], undefined, 'un PNG ya está comprimido');
+  // Sin Accept-Encoding (clientes viejos) llega tal cual.
+  assert.strictEqual((await fetch(base + '/app.css', { headers: { 'Accept-Encoding': 'identity' } })).headers.get('content-encoding'), null);
+});
+
+test('SEO: robots, sitemap y metadatos para buscadores y redes', async function () {
+  const robots = await (await fetch(base + '/robots.txt')).text();
+  assert.match(robots, /Disallow: \/api\//);
+  assert.match(robots, /Sitemap: https:\/\/.+\/sitemap\.xml/);
+  const mapa = await fetch(base + '/sitemap.xml');
+  assert.match(mapa.headers.get('content-type'), /xml/);
+  assert.match(await mapa.text(), /<urlset[\s\S]*<loc>https:\/\//);
+  const html = await (await fetch(base + '/')).text();
+  for (const marca of ['name="description"', 'rel="canonical"', 'property="og:title"', 'property="og:image"', 'application/ld+json', '<h1>']) {
+    assert.ok(html.includes(marca), 'falta ' + marca);
+  }
+  JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
 });
 
 test('el service worker no se mete con las rutas /api/', function () {

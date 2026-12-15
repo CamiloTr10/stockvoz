@@ -4,6 +4,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const zlib = require('node:zlib');
 require('./src/entorno');
 
 const db = require('./src/db');
@@ -13,6 +14,8 @@ const { crearIA, configDesdeEntorno } = require('./src/ia');
 const { crearVoz, configDesdeEntorno: configVozDesdeEntorno, MAX_AUDIO } = require('./src/voz');
 const { sembrarSiVacia, crearNegocioPrueba, cargarEjemplo } = require('./src/demo');
 const { ErrorApi } = require('./src/errores');
+const { crearPush } = require('./src/push');
+const admin = require('./src/admin');
 
 const VERSION = require('./package.json').version;
 const PUBLICO = path.join(__dirname, 'public');
@@ -20,7 +23,9 @@ const MAX_CUERPO = 16 * 1024;
 // Un inventario de 2.000 productos en JSON pesa unos 150 KB; se deja margen.
 const MAX_IMPORTACION = 512 * 1024;
 const COOKIE = 'sv_sesion';
-const TIPOS_ARCHIVO = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const TIPOS_ARCHIVO = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8' };
+// Texto que vale la pena comprimir: app.js pasa de 97 KB a 25 KB con gzip.
+const COMPRIMIBLES = ['.html', '.css', '.js', '.svg', '.webmanifest', '.txt', '.xml'];
 const CABECERAS = {
   'Content-Security-Policy': "default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   'X-Content-Type-Options': 'nosniff',
@@ -82,7 +87,7 @@ function leerCuerpo(req, maximo) {
   });
 }
 
-function estadoSesion(sesion) {
+function estadoBase(sesion) {
   return { usuario: sesion.usuario, negocios: sesion.negocios, negocio: sesion.negocio, rol: sesion.rol };
 }
 
@@ -97,6 +102,12 @@ async function crearApp(opciones) {
   const limitadorCodigos = auth.crearLimitador();
   const ia = crearIA(opciones.ia, { fetch: opciones.fetchIA, avisar: opciones.avisarIA });
   const voz = crearVoz(opciones.voz, { fetch: opciones.fetchVoz });
+  const push = crearPush(base, { fetch: opciones.fetchPush });
+  // Correos que ven el panel de administración (STOCKVOZ_ADMINS, separados por comas).
+  const admins = String(opciones.admins || '').split(',').map(function (c) { return c.trim().toLowerCase(); }).filter(Boolean);
+  const estadoSesion = function (sesion) {
+    return Object.assign(estadoBase(sesion), { admin: admin.esAdmin(sesion.usuario.correo, admins) });
+  };
   const proxies = Number(opciones.proxies) || 0;
   const segura = Boolean(opciones.cookieSegura);
   const prueba = Boolean(opciones.prueba);
@@ -230,9 +241,34 @@ async function crearApp(opciones) {
     ['POST', /^\/api\/transcribir$/, 'negocio', function (c) {
       return voz.transcribir(c.cuerpo.audio, c.cuerpo.tipo, c.negocioId);
     }],
-    ['POST', /^\/api\/movimientos$/, 'negocio', function (c) {
+    ['POST', /^\/api\/movimientos$/, 'negocio', async function (c) {
       c.estado = 201;
-      return inv.registrarMovimiento(base, c.negocioId, c.sesion.usuario.id, Object.assign({}, c.cuerpo, { ahora: ahora() }));
+      const r = await inv.registrarMovimiento(base, c.negocioId, c.sesion.usuario.id, Object.assign({}, c.cuerpo, { ahora: ahora() }));
+      // Alerta push solo cuando el producto CRUZA su mínimo, no en cada venta posterior.
+      const p = r.producto;
+      if (p.stock <= p.stockMinimo && r.stockAnterior > p.stockMinimo) {
+        const reponer = Math.max(p.stockMinimo * 2 - p.stock, 1);
+        push.alNegocio(c.negocioId, {
+          titulo: p.stock === 0 ? 'Se agotó: ' + p.nombre : 'Stock bajo: ' + p.nombre,
+          cuerpo: 'Quedan ' + p.stock + ' (mínimo ' + p.stockMinimo + ') en ' + c.sesion.negocio.nombre + '. Toca para reponer.',
+          etiqueta: 'stock-' + p.id,
+          url: '#/registrar?texto=' + encodeURIComponent('Entraron ' + reponer + ' ' + p.nombre.toLowerCase())
+        }).catch(function (e) { console.error('Alerta push: ' + e.message); });
+      }
+      return r;
+    }],
+    ['GET', /^\/api\/admin\/metricas$/, 'sesion', function (c) {
+      if (!admin.esAdmin(c.sesion.usuario.correo, admins)) { throw new ErrorApi(403, 'Solo quien administra Al Grano puede ver estas métricas.'); }
+      return admin.metricas(base, ahora());
+    }],
+    ['GET', /^\/api\/push\/clave$/, 'negocio', async function () { return { clave: await push.clavePublica() }; }],
+    ['POST', /^\/api\/push\/suscripcion$/, 'negocio', function (c) {
+      c.estado = 201;
+      return push.suscribir(c.negocioId, c.sesion.usuario.id, c.cuerpo);
+    }],
+    ['POST', /^\/api\/push\/quitar$/, 'negocio', function (c) { return push.quitar(c.sesion.usuario.id, c.cuerpo.endpoint); }],
+    ['POST', /^\/api\/push\/probar$/, 'negocio', async function (c) {
+      return { enviadas: await push.alUsuario(c.sesion.usuario.id, { titulo: 'Alertas activas', cuerpo: 'Al Grano te avisará cuando un producto quede por debajo de su mínimo.', etiqueta: 'prueba', url: '#/panel' }) };
     }],
     ['POST', /^\/api\/movimientos\/(\d+)\/anular$/, 'negocio', function (c) {
       return inv.anularMovimiento(base, c.negocioId, { id: c.sesion.usuario.id, rol: c.sesion.rol }, Number(c.params[1]), ahora());
@@ -280,22 +316,31 @@ async function crearApp(opciones) {
     responder(res, c.estado, datos, c.cookie ? { 'Set-Cookie': c.cookie } : null);
   }
 
-  function servirArchivo(res, url) {
+  function servirArchivo(req, res, url) {
     let ruta;
     try { ruta = decodeURIComponent(url.pathname); } catch (e) { res.writeHead(400, CABECERAS); return res.end(); }
     const archivo = path.join(PUBLICO, path.normalize(ruta === '/' ? 'index.html' : ruta.slice(1)));
     if (!archivo.startsWith(PUBLICO + path.sep)) { res.writeHead(403, CABECERAS); return res.end(); }
     fs.readFile(archivo, function (err, datos) {
       if (err) { res.writeHead(404, Object.assign({ 'Content-Type': 'text/plain; charset=utf-8' }, CABECERAS)); return res.end('No encontrado'); }
-      res.writeHead(200, Object.assign({ 'Content-Type': TIPOS_ARCHIVO[path.extname(archivo)] || 'application/octet-stream', 'Cache-Control': 'no-cache' }, CABECERAS));
-      res.end(datos);
+      const ext = path.extname(archivo);
+      const cabeceras = Object.assign({ 'Content-Type': TIPOS_ARCHIVO[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'Vary': 'Accept-Encoding' }, CABECERAS);
+      if (COMPRIMIBLES.indexOf(ext) === -1 || !/\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+        res.writeHead(200, cabeceras);
+        return res.end(datos);
+      }
+      zlib.gzip(datos, function (e, comprimido) {
+        if (e) { res.writeHead(200, cabeceras); return res.end(datos); }
+        res.writeHead(200, Object.assign(cabeceras, { 'Content-Encoding': 'gzip' }));
+        res.end(comprimido);
+      });
     });
   }
 
   const servidor = http.createServer(function (req, res) {
     let url;
     try { url = new URL(req.url, 'http://localhost'); } catch (e) { res.writeHead(400); return res.end(); }
-    if (!url.pathname.startsWith('/api/')) { return servirArchivo(res, url); }
+    if (!url.pathname.startsWith('/api/')) { return servirArchivo(req, res, url); }
     manejarApi(req, res, url).catch(function (e) {
       if (e instanceof ErrorApi) { return responder(res, e.estado, { error: e.message }); }
       console.error(e);
@@ -330,7 +375,7 @@ if (require.main === module) {
     configIA = configDesdeEntorno(process.env);
     configVoz = configVozDesdeEntorno(process.env);
   } catch (e) { console.error('No se pudo iniciar StockVoz: ' + e.message); process.exit(1); }
-  crearApp({ urlDb: process.env.DATABASE_URL, demo: demo, prueba: process.env.STOCKVOZ_PRUEBA === '1', cookieSegura: cookieSegura, ia: configIA, voz: configVoz, proxies: process.env.STOCKVOZ_PROXIES_CONFIABLES })
+  crearApp({ urlDb: process.env.DATABASE_URL, demo: demo, prueba: process.env.STOCKVOZ_PRUEBA === '1', cookieSegura: cookieSegura, ia: configIA, voz: configVoz, proxies: process.env.STOCKVOZ_PROXIES_CONFIABLES, admins: process.env.STOCKVOZ_ADMINS })
     .then(function (servidor) {
       // Al desplegar, Amazon manda SIGTERM y espera. Sin esto se cortan peticiones a medias y
       // la conexión a la base queda colgada; servidor.close() también cierra el pool.

@@ -6,9 +6,12 @@
   var aviso = document.getElementById('aviso');
   var estado = { sesion: null, config: { demo: false }, primeraCarga: true };
 
+  // Idioma de la interfaz (idiomas.js). El dinero se muestra siempre en pesos colombianos.
+  var idioma = window.Idioma || { actual: 'es', locale: 'es-CO', t: function (x) { return x; }, iniciar: function () {} };
+  var t = idioma.t;
   var pesos = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
-  var fechaHora = new Intl.DateTimeFormat('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-  var diaCorto = new Intl.DateTimeFormat('es-CO', { timeZone: 'UTC', weekday: 'short', day: 'numeric' });
+  var fechaHora = new Intl.DateTimeFormat(idioma.locale, { timeZone: 'America/Bogota', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  var diaCorto = new Intl.DateTimeFormat(idioma.locale, { timeZone: 'UTC', weekday: 'short', day: 'numeric' });
   // Fecha del calendario en Colombia ("2026-11-04"), igual que fechaLocal() en el servidor.
   var fechaCalendario = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit' });
 
@@ -100,7 +103,7 @@
       var par = el.getAttribute('data-medida').split(':');
       el.style.setProperty(par[0], par[1] + '%');
     });
-    document.title = titulo + ' | Al Grano';
+    document.title = t(titulo) + ' | Al Grano';
     // Al cambiar de pantalla, el foco va al título para que el lector de pantalla lo anuncie.
     if (!estado.primeraCarga) {
       var h1 = vista.querySelector('h1');
@@ -118,9 +121,10 @@
     var s = estado.sesion;
     document.body.classList.toggle('sin-sesion', !s || !s.negocio);
     document.getElementById('negocio-actual').textContent = s && s.negocio
-      ? s.negocio.nombre + ' · ' + (s.rol === 'dueno' ? 'Dueño' : 'Encargado') : '';
+      ? s.negocio.nombre + ' · ' + t(s.rol === 'dueno' ? 'Dueño' : 'Encargado') : '';
     document.getElementById('btn-cambiar').hidden = !(s && s.negocios.length > 1);
     document.getElementById('btn-equipo').hidden = !(s && s.rol === 'dueno');
+    document.getElementById('btn-admin').hidden = !(s && s.admin);
     // Sin sesión, la barra invita a probar: es lo primero que ve quien abre el enlace.
     document.getElementById('btn-probar-barra').hidden = Boolean(s) || !estado.config.prueba;
     document.querySelectorAll('.nav a').forEach(function (a) {
@@ -138,6 +142,16 @@
   });
   document.getElementById('btn-cambiar').addEventListener('click', function () { location.hash = '#/negocio'; });
   document.getElementById('btn-equipo').addEventListener('click', function () { location.hash = '#/equipo'; });
+  document.getElementById('btn-admin').addEventListener('click', function () { location.hash = '#/admin'; });
+
+  var btnIdioma = document.getElementById('btn-idioma');
+  if (idioma.actual === 'en') {
+    btnIdioma.textContent = 'ES';
+    btnIdioma.lang = 'es';
+    btnIdioma.setAttribute('aria-label', 'Cambiar el idioma a español');
+  }
+  btnIdioma.addEventListener('click', function () { idioma.cambiar(idioma.actual === 'en' ? 'es' : 'en'); });
+  idioma.iniciar();
   // Lleva al botón "Probar sin registrarse" de la pantalla de ingreso y lo activa.
   document.getElementById('btn-probar-barra').addEventListener('click', function () {
     var irA = function () {
@@ -162,7 +176,8 @@
     '#/inventario': vistaInventario,
     '#/importar': vistaImportar,
     '#/movimientos': vistaMovimientos,
-    '#/reportes': vistaReportes
+    '#/reportes': vistaReportes,
+    '#/admin': vistaAdmin
   };
   var PUBLICAS = ['#/ingresar', '#/registro', '#/restablecer'];
   var SIN_NEGOCIO = ['#/negocio', '#/unirme'];
@@ -567,6 +582,7 @@
                     '<a class="chip chip--chico" href="#/registrar?texto=' + encodeURIComponent('Entraron ' + sugerida + ' ' + a.nombre.toLowerCase()) + '">Reponer<span class="visually-hidden"> ' + esc(a.nombre) + '</span></a></span></li>';
                 }).join('') + '</ul>'
               : '<p class="vacio">Todo en orden: ningún producto está por debajo de su mínimo.</p>') +
+            '<div id="alertas-push" class="alertas-push"></div>' +
           '</section>' +
         '</div>' +
 
@@ -576,6 +592,7 @@
         'Inicio');
       contarHacia(vista);
       activarGuia();
+      pintarPush();
     }).catch(function (e) { render('<h1>Inicio</h1><p class="error">' + esc(e.message) + '</p>', 'Inicio'); });
   }
 
@@ -607,6 +624,110 @@
           '<div><h3>' + esc(x.titulo) + (x.hecho ? ' <small>listo</small>' : '') + '</h3><p>' + esc(x.texto) + '</p>' +
           (x.hecho ? '' : '<div class="acciones">' + x.accion + '</div>') + '</div></li>';
       }).join('') + '</ol></section>';
+  }
+
+  /* ---------- Administración: métricas de toda la plataforma ---------- */
+  function vistaAdmin() {
+    if (!estado.sesion.admin) { location.hash = '#/panel'; return; }
+    render('<h1>Administración</h1><p class="cargando">Calculando…</p>', 'Administración');
+    api('GET', '/api/admin/metricas').then(function (m) {
+      var kpi = function (titulo, valor, nota, clase) {
+        return '<div class="kpi' + (clase || '') + '"><span>' + esc(titulo) + '</span><b>' + esc(valor) + '</b>' + (nota ? '<small>' + esc(nota) + '</small>' : '') + '</div>';
+      };
+      render(
+        '<div class="encabezado"><div><h1>Administración</h1><p class="sub">' + esc(t('Uso de Al Grano en todos los negocios. Las tiendas de prueba se cuentan aparte.')) + '</p></div></div>' +
+        '<h2>' + esc(t('Métricas de éxito (últimos 7 días)')) + '</h2>' +
+        '<div class="kpis">' +
+          kpi(t('Uso de la voz'), m.exito.usoDeVoz + ' %', t('de los movimientos se registraron hablando'), ' kpi--sol') +
+          kpi(t('Retención semanal'), m.exito.retencion + ' %', t('de los negocios activos volvieron otro día')) +
+          kpi(t('Tasa de anulación'), m.exito.tasaAnulacion + ' %', t('de los movimientos se anularon (errores)')) +
+        '</div>' +
+        '<h2>' + esc(t('Plataforma')) + '</h2>' +
+        '<div class="kpis">' +
+          kpi(t('Negocios registrados'), m.totales.negocios, '+' + m.semana.negociosNuevos + ' ' + t('esta semana')) +
+          kpi(t('Usuarios'), m.totales.usuarios) +
+          kpi(t('Negocios activos'), m.semana.negociosActivos, m.semana.negociosRecurrentes + ' ' + t('recurrentes')) +
+          kpi(t('Tiendas de prueba'), m.totales.tiendasPrueba, '+' + m.semana.tiendasPrueba + ' ' + t('esta semana')) +
+          kpi(t('Movimientos'), m.semana.movimientos, m.origen.voz + ' ' + t('voz') + ' · ' + m.origen.texto + ' ' + t('texto') + ' · ' + m.origen.manual + ' ' + t('manual')) +
+          kpi(t('Alertas push activas'), m.totales.suscripcionesPush, t('dispositivos suscritos')) +
+        '</div>' +
+        '<p class="nota">' + esc(t('Actualizado:')) + ' ' + esc(fechaHora.format(new Date(m.generado))) + '</p>', 'Administración');
+    }).catch(function (e) {
+      render('<h1>Administración</h1><p class="error">' + esc(e.message) + '</p>', 'Administración');
+    });
+  }
+
+  /* ---------- Notificaciones push (alertas de stock bajo) ---------- */
+  function pushDisponible() {
+    return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  }
+
+  function claveAplicacion(b64) {
+    var bin = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4));
+    return Uint8Array.from(bin, function (c) { return c.charCodeAt(0); });
+  }
+
+  // El service worker puede no estar listo nunca (navegador sin soporte o modo privado): se espera poco.
+  function registroSW() {
+    return Promise.race([navigator.serviceWorker.ready, new Promise(function (_, mal) { setTimeout(function () { mal(new Error('sin-sw')); }, 4000); })]);
+  }
+
+  function pintarPush() {
+    var zona = document.getElementById('alertas-push');
+    if (!zona) { return; }
+    if (!pushDisponible()) {
+      zona.innerHTML = '<p class="sub"><i class="material-icons" aria-hidden="true">notifications_off</i>' + esc(t('Para recibir alertas de stock en el celular, instala la app (en iPhone: Compartir → Agregar a inicio).')) + '</p>';
+      return;
+    }
+    if (Notification.permission === 'denied') {
+      zona.innerHTML = '<p class="sub"><i class="material-icons" aria-hidden="true">notifications_off</i>' + esc(t('Las notificaciones están bloqueadas para Al Grano. Actívalas en los ajustes del sitio del navegador.')) + '</p>';
+      return;
+    }
+    registroSW().then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+      if (!document.body.contains(zona)) { return; }
+      zona.innerHTML = sub
+        ? '<p class="push-estado"><i class="material-icons" aria-hidden="true">notifications_active</i>' + esc(t('Alertas activas en este dispositivo')) + '</p>' +
+          '<div class="acciones"><button type="button" class="btn btn--blanco" id="push-probar">' + esc(t('Enviar prueba')) + '</button>' +
+          '<button type="button" class="enlace" id="push-quitar">' + esc(t('Desactivar')) + '</button></div>'
+        : '<button type="button" class="btn btn--cobalto" id="push-activar"><i class="material-icons" aria-hidden="true">notifications</i>' + esc(t('Avisarme cuando algo se esté acabando')) + '</button>';
+      var activar = document.getElementById('push-activar');
+      if (activar) { activar.addEventListener('click', function () { activarPush(activar); }); }
+      var probar = document.getElementById('push-probar');
+      if (probar) {
+        probar.addEventListener('click', function () {
+          api('POST', '/api/push/probar', {}).then(function (r) {
+            avisar(r.enviadas ? t('Listo: revisa la notificación.') : t('No se pudo enviar. Desactiva y vuelve a activar las alertas.'), !r.enviadas);
+          }).catch(function (e) { avisar(e.message, true); });
+        });
+      }
+      var quitar = document.getElementById('push-quitar');
+      if (quitar) {
+        quitar.addEventListener('click', function () {
+          sub.unsubscribe().catch(function () {}).then(function () { return api('POST', '/api/push/quitar', { endpoint: sub.endpoint }); })
+            .then(function () { avisar(t('Alertas desactivadas en este dispositivo.')); pintarPush(); })
+            .catch(function (e) { avisar(e.message, true); });
+        });
+      }
+    }).catch(function () {
+      zona.innerHTML = '<p class="sub"><i class="material-icons" aria-hidden="true">notifications_off</i>' + esc(t('Este navegador no permite notificaciones. Prueba con la app instalada o con Chrome.')) + '</p>';
+    });
+  }
+
+  function activarPush(boton) {
+    boton.disabled = true;
+    Notification.requestPermission().then(function (permiso) {
+      if (permiso !== 'granted') { throw new Error(t('Sin permiso no podemos avisarte. Puedes activarlo después en los ajustes del navegador.')); }
+      return Promise.all([registroSW(), api('GET', '/api/push/clave')]);
+    }).then(function (r) {
+      return r[0].pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: claveAplicacion(r[1].clave) });
+    }).then(function (sub) {
+      return api('POST', '/api/push/suscripcion', sub.toJSON());
+    }).then(function () {
+      return api('POST', '/api/push/probar', {});
+    }).then(function () {
+      avisar(t('Listo: te avisaremos cuando un producto quede por debajo de su mínimo.'));
+      pintarPush();
+    }).catch(function (e) { boton.disabled = false; avisar(e.message, true); });
   }
 
   function activarGuia() {

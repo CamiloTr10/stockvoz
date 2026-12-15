@@ -82,7 +82,20 @@ small { color: var(--muted); font-weight: 500; }
 .punto-vivo { width: .6rem; height: .6rem; border-radius: 50%; background: var(--coral); border: 2px solid var(--ink); animation: pulso 1.4s ease-in-out infinite; }
 @keyframes pulso { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.35); } }
 .marca { display: flex; align-items: center; gap: .5rem; text-decoration: none; color: var(--ink); font-family: var(--font-display); font-weight: 900; font-stretch: 75%; font-variation-settings: "wdth" 75; font-size: 1.7rem; }
-.barra-negocio { display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; justify-content: flex-end; font-size: .92rem; }
+.btn-idioma {
+  order: 9; min-width: 44px; min-height: 36px;
+  font: 800 .8rem/1 var(--font-body); letter-spacing: .06em;
+  padding: .4rem .55rem; border: var(--edge); border-radius: var(--radius); background: var(--paper); color: var(--ink); cursor: pointer;
+  box-shadow: var(--hard-sm); transition: transform .12s ease, box-shadow .12s ease;
+}
+.btn-idioma:hover { background: var(--sun); }
+.btn-idioma:active { transform: translate(2px, 2px); box-shadow: none; }
+.btn-idioma:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .btn-idioma { transition: none; } }
+.alertas-push { margin-top: 1rem; }
+.alertas-push .sub, .push-estado { display: flex; align-items: center; gap: .4rem; }
+.push-estado { font-weight: 700; margin-bottom: .5rem; }
+.barra-negocio { margin-left: auto; display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; justify-content: flex-end; font-size: .92rem; }
 #negocio-actual { font-weight: 700; color: var(--ink); }
 .nav {
   position: fixed; top: 62px; left: 0; bottom: 0; width: var(--ancho-nav);
