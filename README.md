@@ -34,6 +34,10 @@ En la nube la IA va en modo `directo` (StockVoz → Groq), sin n8n: misma precis
 El plan gratuito **se duerme tras unos minutos sin visitas**: el primer ingreso tarda cerca de un
 minuto. Abre el enlace un rato antes de presentar. La base gratuita vence a los 30 días.
 
+Para que cada `git push` a `main` se publique solo, la **app de Render debe estar instalada en GitHub**
+con acceso al repositorio (GitHub → Settings → Applications → Render). Sin ella, Render lee el código
+público pero GitHub no le avisa de los cambios, y hay que usar **Manual Deploy → Deploy latest commit**.
+
 ## Cómo correrlo
 
 Requisitos: **Node.js 22.13 o superior** y **PostgreSQL 17**. La única dependencia es el driver `pg`.
