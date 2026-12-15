@@ -1,9 +1,9 @@
 @echo off
-rem Arranca StockVoz en este computador y la abre en el navegador: Docker, n8n y el servidor.
+rem Arranca Al Grano (StockVoz) en este computador y la abre en el navegador: Docker, n8n y el servidor.
 rem Es el plan B de la sustentacion si no hay internet o la version publicada no responde.
 rem Doble clic, o el acceso directo del escritorio. Para apagar: cerrar la ventana "StockVoz servidor".
 cd /d "%~dp0"
-title StockVoz
+title Al Grano
 
 docker info >nul 2>&1
 if errorlevel 1 (
@@ -14,7 +14,7 @@ if errorlevel 1 (
     docker info >nul 2>&1 && goto docker_listo
     timeout /t 3 /nobreak >nul
   )
-  echo Docker no arranco: StockVoz va a interpretar con las reglas, sin IA por n8n.
+  echo Docker no arranco: Al Grano va a interpretar con las reglas, sin IA por n8n.
 )
 :docker_listo
 docker compose up -d >nul 2>&1

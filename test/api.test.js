@@ -644,7 +644,7 @@ test('el CSV se abre bien en Excel: BOM, separador ; y cabecera', async function
   const r = await s.api('GET', '/api/movimientos.csv');
   assert.strictEqual(r.estado, 200);
   assert.match(r.cabeceras.get('content-type'), /^text\/csv/);
-  assert.match(r.cabeceras.get('content-disposition'), /^attachment; filename="stockvoz-movimientos-\d{4}-\d{2}-\d{2}\.csv"$/);
+  assert.match(r.cabeceras.get('content-disposition'), /^attachment; filename="al-grano-movimientos-\d{4}-\d{2}-\d{2}\.csv"$/);
   // fetch quita el BOM al convertir a texto, así que se miran los bytes que verá Excel.
   const bytes = new Uint8Array(await (await fetch(base + '/api/movimientos.csv', { headers: { cookie: s.api.cookieActual() } })).arrayBuffer());
   assert.deepStrictEqual([bytes[0], bytes[1], bytes[2]], [0xEF, 0xBB, 0xBF], 'debe empezar con el BOM para que Excel lea las tildes');

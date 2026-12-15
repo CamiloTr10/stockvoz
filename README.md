@@ -3,6 +3,8 @@
 Aplicación web para registrar **ventas, entradas y mermas** de inventario **hablando o escribiendo**.
 El sistema interpreta la frase, el usuario confirma y el backend valida antes de guardar.
 
+Al público la app se muestra como **Al Grano** (nombre, título, app instalable y descargas). Por dentro el proyecto sigue llamándose StockVoz: repositorio, base de datos, variables `STOCKVOZ_*`, dirección de Render y código.
+
 Este prototipo implementa las 10 pantallas de los wireframes (web y app) más los casos que no
 estaban dibujados: instrucción no entendida, producto ambiguo, producto inexistente, falta de
 cantidad, stock insuficiente, alta de productos, historial de movimientos y registro de negocios.

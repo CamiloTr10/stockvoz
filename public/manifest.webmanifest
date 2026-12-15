@@ -1,6 +1,6 @@
 {
-  "name": "StockVoz",
-  "short_name": "StockVoz",
+  "name": "Al Grano",
+  "short_name": "Al Grano",
   "description": "Registra ventas, entradas y mermas de inventario hablando o escribiendo.",
   "lang": "es-CO",
   "start_url": "./",

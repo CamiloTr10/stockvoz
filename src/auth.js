@@ -214,7 +214,7 @@ async function restablecerParaMiembro(db, negocioId, usuarioId, quienPide, ahora
     throw new ErrorApi(404, 'Esa persona no pertenece a este negocio.');
   }
   if (await uno(db, 'SELECT 1 FROM membresias WHERE usuario_id = $1 AND negocio_id <> $2', [usuarioId, negocioId])) {
-    throw new ErrorApi(409, 'Esa persona también tiene acceso a otro negocio, así que su contraseña no la puede cambiar un solo dueño. Que se la pida a quien administra StockVoz.');
+    throw new ErrorApi(409, 'Esa persona también tiene acceso a otro negocio, así que su contraseña no la puede cambiar un solo dueño. Que se la pida a quien administra Al Grano.');
   }
   return crearRestablecimiento(db, usuarioId, quienPide, ahoraDado);
 }

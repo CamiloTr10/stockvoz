@@ -240,7 +240,7 @@ async function crearApp(opciones) {
     ['GET', /^\/api\/movimientos\.csv$/, 'negocio', function (c) {
       const dias = Math.min(Math.max(Number(c.url.searchParams.get('dias')) || 30, 1), 365);
       c.tipoContenido = 'text/csv; charset=utf-8';
-      c.extra = { 'Content-Disposition': 'attachment; filename="stockvoz-movimientos-' + inv.fechaLocal(ahora()) + '.csv"' };
+      c.extra = { 'Content-Disposition': 'attachment; filename="al-grano-movimientos-' + inv.fechaLocal(ahora()) + '.csv"' };
       return inv.movimientosCsv(base, c.negocioId, { tipo: c.url.searchParams.get('tipo'), desde: inv.diasAtras(ahora(), dias - 1) });
     }],
     ['GET', /^\/api\/movimientos$/, 'negocio', function (c) {

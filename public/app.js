@@ -52,7 +52,7 @@
         return datos;
       });
     }, function () {
-      throw new Error('No hay conexión con el servidor. Revisa que StockVoz esté corriendo.');
+      throw new Error('No hay conexión con el servidor. Revisa que Al Grano esté corriendo.');
     });
   }
 
@@ -100,7 +100,7 @@
       var par = el.getAttribute('data-medida').split(':');
       el.style.setProperty(par[0], par[1] + '%');
     });
-    document.title = titulo + ' | StockVoz';
+    document.title = titulo + ' | Al Grano';
     // Al cambiar de pantalla, el foco va al título para que el lector de pantalla lo anuncie.
     if (!estado.primeraCarga) {
       var h1 = vista.querySelector('h1');
@@ -200,7 +200,7 @@
   function vistaIngreso() {
     render(
       '<section class="acceso">' +
-        '<div class="acceso-marca"><img src="logo.svg" alt="" width="56" height="56"><h1>Ingresar a StockVoz</h1>' +
+        '<div class="acceso-marca"><img src="logo.svg" alt="" width="56" height="56"><h1>Ingresar a Al Grano</h1>' +
         '<p>Registra ventas, entradas y mermas hablando o escribiendo.</p></div>' +
         '<form id="form-ingreso" class="tarjeta form" novalidate>' +
           '<label for="correo">Correo</label><input id="correo" type="email" autocomplete="username" required>' +
@@ -319,7 +319,7 @@
       '<section class="acceso">' +
         '<div class="acceso-marca"><img src="logo.svg" alt="" width="56" height="56"><h1>Cambiar la contraseña</h1>' +
         '<p>Necesitas un código. Pídeselo al <b>dueño de tu negocio</b>: lo genera en la pantalla Equipo. ' +
-        'Si el dueño eres tú, pídeselo a quien administra StockVoz.</p></div>' +
+        'Si el dueño eres tú, pídeselo a quien administra Al Grano.</p></div>' +
         '<form id="form-restablecer" class="tarjeta form" novalidate>' +
           '<label for="correo">Tu correo</label><input id="correo" type="email" maxlength="120" autocomplete="username" required>' +
           '<label for="codigo">Código</label><input id="codigo" class="entrada-codigo" maxlength="20" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="ABCD-EFGH" required>' +
@@ -600,7 +600,7 @@
     ];
     var listos = pasos.filter(function (x) { return x.hecho; }).length;
     return '<section class="tarjeta guia" aria-labelledby="t-guia">' +
-      '<div class="guia-cabeza"><div><h2 id="t-guia">Primeros pasos en StockVoz</h2><p class="sub">Tres pasos y tu inventario se maneja con la voz.</p></div>' +
+      '<div class="guia-cabeza"><div><h2 id="t-guia">Primeros pasos en Al Grano</h2><p class="sub">Tres pasos y tu inventario se maneja con la voz.</p></div>' +
       '<span class="guia-progreso" aria-label="' + listos + ' de 3 pasos hechos">' + listos + '/3</span></div>' +
       '<ol class="guia-pasos" role="list">' + pasos.map(function (x, i) {
         return '<li class="' + (x.hecho ? 'hecho' : '') + '"><span class="guia-num" aria-hidden="true">' + (x.hecho ? '<i class="material-icons">check</i>' : (i + 1)) + '</span>' +
@@ -692,7 +692,7 @@
     document.getElementById('plantilla').addEventListener('click', function () {
       var a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(['﻿' + PLANTILLA], { type: 'text/csv;charset=utf-8' }));
-      a.download = 'plantilla-inventario-stockvoz.csv';
+      a.download = 'plantilla-inventario-al-grano.csv';
       document.body.appendChild(a); a.click(); a.remove();
     });
   }
